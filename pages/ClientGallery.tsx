@@ -2427,7 +2427,7 @@ export const ClientGallery: React.FC = () => {
               {/* 2.5 Sub-Galleries Showcase Grid (Rendered when viewing parent overview and child stories exist) */}
               {subGalleries.length > 0 && !activeSubGallery && (
                 <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 mb-12 sm:mb-16">
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4 md:gap-5 lg:gap-6">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-1 sm:gap-1.5">
                     {subGalleries.map((sub, subIdx) => {
                       const subTitle = getCleanGalleryTitle(sub);
                       const subCover = sub.coverUrl;
@@ -2475,7 +2475,7 @@ export const ClientGallery: React.FC = () => {
               {/* 3. Photography Grid (Strict 3-Column Desktop / 2-Column Mobile Grid) */}
               {displayedFiles.length > 1 && (
                 <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4 md:gap-5 lg:gap-6 animate-in fade-in duration-500">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-1 sm:gap-1.5 animate-in fade-in duration-500">
                     {displayedFiles.slice(1).map((file, idx) => {
                       const isVideo = isVideoMediaUrl(file.file_url, file.file_type);
                       const prefetchTileLightbox = () => {
