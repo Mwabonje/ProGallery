@@ -184,6 +184,7 @@ export const getCleanGalleryDescription = (gal?: { title?: string | null } | nul
 export interface GalleryMetadataPayload {
   projectTitle?: string;
   projectDescription?: string;
+  location?: string;
   parentGalleryId?: string | null;
   isParentGallery?: boolean;
   subGalleryIds?: string[];
@@ -197,6 +198,7 @@ export const parseGalleryMetadata = (gal?: { title?: string | null; client_name?
     return {
       projectTitle: gal?.client_name || '',
       projectDescription: '',
+      location: '',
       parentGalleryId: null,
       isParentGallery: false,
       subGalleryIds: [],
@@ -213,6 +215,7 @@ export const parseGalleryMetadata = (gal?: { title?: string | null; client_name?
         return {
           projectTitle: parsed.projectTitle || parsed.title || gal.client_name || '',
           projectDescription: parsed.projectDescription || parsed.description || '',
+          location: typeof parsed.location === 'string' ? parsed.location.trim() : '',
           parentGalleryId: parsed.parentGalleryId || null,
           isParentGallery: Boolean(parsed.isParentGallery || (parsed.subGalleryIds && parsed.subGalleryIds.length > 0)),
           subGalleryIds: Array.isArray(parsed.subGalleryIds) ? parsed.subGalleryIds : [],
@@ -228,6 +231,7 @@ export const parseGalleryMetadata = (gal?: { title?: string | null; client_name?
   return {
     projectTitle: gal.client_name || '',
     projectDescription: raw,
+    location: '',
     parentGalleryId: null,
     isParentGallery: false,
     subGalleryIds: [],
@@ -235,6 +239,10 @@ export const parseGalleryMetadata = (gal?: { title?: string | null; client_name?
     seoDescription: '',
     lockedExtraFileIds: []
   };
+};
+
+export const getCleanGalleryLocation = (gal?: { title?: string | null; client_name?: string | null } | null): string => {
+  return parseGalleryMetadata(gal).location?.trim() || '';
 };
 
 export const getParentGalleryId = (gal?: { title?: string | null } | null): string | null => {
@@ -273,6 +281,7 @@ export const buildUpdatedGalleryTitleJson = (
     ...existingRawObj,
     projectTitle: patch.projectTitle !== undefined ? patch.projectTitle : (parsedMeta.projectTitle || getCleanGalleryTitle(gal)),
     projectDescription: patch.projectDescription !== undefined ? patch.projectDescription : (parsedMeta.projectDescription || getCleanGalleryDescription(gal)),
+    location: patch.location !== undefined ? patch.location.trim() : (parsedMeta.location || ''),
     parentGalleryId: patch.parentGalleryId !== undefined ? patch.parentGalleryId : (parsedMeta.parentGalleryId || null),
     isParentGallery: patch.isParentGallery !== undefined ? patch.isParentGallery : Boolean(parsedMeta.isParentGallery),
     subGalleryIds: patch.subGalleryIds !== undefined ? patch.subGalleryIds : (parsedMeta.subGalleryIds || []),
@@ -289,6 +298,7 @@ export const encodeGalleryMetadata = (meta: GalleryMetadataPayload): string => {
   return JSON.stringify({
     projectTitle: meta.projectTitle || '',
     projectDescription: meta.projectDescription || '',
+    ...(meta.location?.trim() ? { location: meta.location.trim() } : {}),
     parentGalleryId: meta.parentGalleryId || null,
     isParentGallery: Boolean(meta.isParentGallery),
     subGalleryIds: Array.isArray(meta.subGalleryIds) ? meta.subGalleryIds : [],

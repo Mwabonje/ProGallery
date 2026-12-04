@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 
 import { supabase } from '../services/supabase';
 import { Gallery, GalleryFile } from '../types';
-import { formatCurrency, formatDate, getOptimizedImageUrl, rewriteUrlToR2, getCleanGalleryTitle, getCleanGalleryDescription, getParentGalleryId, parseGalleryMetadata } from '../utils/formatters';
+import { formatCurrency, formatDate, getOptimizedImageUrl, rewriteUrlToR2, getCleanGalleryTitle, getCleanGalleryDescription, getCleanGalleryLocation, getParentGalleryId, parseGalleryMetadata, buildUpdatedGalleryTitleJson } from '../utils/formatters';
 import { generateSlug } from '../utils/slug';
 import { getApiUrl } from '../utils/api';
 import { useUpload } from '../contexts/UploadContext';
@@ -43,6 +43,7 @@ export const GalleryManager: React.FC = () => {
   const [isEditingMeta, setIsEditingMeta] = useState(false);
   const [editClientName, setEditClientName] = useState('');
   const [editTitle, setEditTitle] = useState('');
+  const [editLocation, setEditLocation] = useState('');
   const [galleryPassword, setGalleryPassword] = useState('');
   const [editCategory, setEditCategory] = useState('');
   const [editLayout, setEditLayout] = useState<'grid' | 'swipe'>('grid');
@@ -53,6 +54,7 @@ export const GalleryManager: React.FC = () => {
   const [isWhatsAppShareModalOpen, setIsWhatsAppShareModalOpen] = useState(false);
   const [newSubName, setNewSubName] = useState('');
   const [newSubDescription, setNewSubDescription] = useState('');
+  const [newSubLocation, setNewSubLocation] = useState('');
   const [isCreatingSub, setIsCreatingSub] = useState(false);
   const [selectedExistingSubId, setSelectedExistingSubId] = useState('');
   
@@ -156,6 +158,7 @@ export const GalleryManager: React.FC = () => {
     let titleVal = parsedMeta.projectDescription || '';
     setEditClientName(clientNameVal);
     setEditTitle(titleVal);
+    setEditLocation(parsedMeta.location || '');
     setEditCategory(galData.category?.replace(/\s*\[(swipe|grid)\]/gi, '').trim() || '');
     setEditLayout(galData.category?.match(/\[swipe\]/i) ? 'swipe' : 'grid');
     setEditParentGalleryId(parsedMeta.parentGalleryId || '');
@@ -416,9 +419,10 @@ export const GalleryManager: React.FC = () => {
 
       let payloadTitle = editTitle;
       if (isPortfolioGal) {
-        payloadTitle = JSON.stringify({
+        payloadTitle = buildUpdatedGalleryTitleJson(gallery, {
           projectTitle: editClientName,
           projectDescription: editTitle,
+          location: editLocation.trim(),
           parentGalleryId: editParentGalleryId || null,
         });
       }
@@ -454,6 +458,7 @@ export const GalleryManager: React.FC = () => {
       const payload = JSON.stringify({
         projectTitle: newSubName.trim(),
         projectDescription: newSubDescription.trim(),
+        ...(newSubLocation.trim() ? { location: newSubLocation.trim() } : {}),
         parentGalleryId: gallery.id,
       });
 
@@ -475,6 +480,7 @@ export const GalleryManager: React.FC = () => {
       toast.success(`Sub-gallery "${newSubName}" created under ${getCleanGalleryTitle(gallery)}!`);
       setNewSubName('');
       setNewSubDescription('');
+      setNewSubLocation('');
       setIsSubGalleryModalOpen(false);
       fetchGalleryData();
     } catch (err: any) {
@@ -1143,6 +1149,24 @@ export const GalleryManager: React.FC = () => {
                     )}
                     <div>
                       <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                        Location (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        list="gallery-location-options"
+                        value={editLocation}
+                        onChange={(e) => setEditLocation(e.target.value)}
+                        placeholder="e.g. Diani, Kenya, Watamu, Lamu (defaults to Kenyan Coast)"
+                        className="w-full text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-[3px] p-2 text-[13px] focus:border-slate-300 dark:focus:border-slate-500 focus:outline-none bg-white dark:bg-slate-900"
+                      />
+                      <datalist id="gallery-location-options">
+                        {["Diani, Kenya", "Watamu, Kenya", "Lamu, Kenya", "Malindi, Kenya", "Kilifi, Kenya", "Mombasa, Kenya", "Nairobi, Kenya", "Kenyan Coast"].map(loc => (
+                          <option key={loc} value={loc} />
+                        ))}
+                      </datalist>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                         Parent Collection (Optional — For Sub-Galleries)
                       </label>
                       <select
@@ -1175,6 +1199,7 @@ export const GalleryManager: React.FC = () => {
                                 setIsEditingMeta(false);
                                 setEditClientName(getCleanGalleryTitle(gallery));
                                 setEditTitle(getCleanGalleryDescription(gallery));
+                                setEditLocation(getCleanGalleryLocation(gallery));
                                 setEditCategory(gallery?.category?.replace(/\s*\[(swipe|grid)\]/gi, '').trim() || '');
                                 setEditLayout(gallery?.category?.match(/\[swipe\]/i) ? 'swipe' : 'grid');
                                 setEditParentGalleryId(parseGalleryMetadata(gallery).parentGalleryId || '');
@@ -1188,11 +1213,16 @@ export const GalleryManager: React.FC = () => {
             ) : (
                 <div className="group flex items-start gap-3">
                     <div>
-                        <h1 className="font-serif text-3xl font-medium tracking-tight text-slate-900 dark:text-white mb-1 flex items-center gap-3">
+                        <h1 className="font-serif text-3xl font-medium tracking-tight text-slate-900 dark:text-white mb-1 flex items-center gap-3 flex-wrap">
                             {getCleanGalleryTitle(gallery)}
                             {gallery.category && (
                                 <span className="text-[10px] font-sans font-bold tracking-widest uppercase bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-sm">
                                     {gallery.category?.replace(/\s*\[(swipe|grid)\]/gi, '')}
+                                </span>
+                            )}
+                            {editLocation && (
+                                <span className="text-[10px] font-sans font-semibold tracking-widest uppercase bg-stone-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-sm">
+                                    {editLocation}
                                 </span>
                             )}
                         </h1>
@@ -2115,6 +2145,21 @@ export const GalleryManager: React.FC = () => {
                     placeholder="e.g. Client A, Brand Campaign"
                     required
                     autoFocus
+                    className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-slate-400 dark:focus:border-slate-500"
+                    disabled={isCreatingSub}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11.5px] font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Location (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    list="gallery-location-options"
+                    value={newSubLocation}
+                    onChange={(e) => setNewSubLocation(e.target.value)}
+                    placeholder="e.g. Diani, Kenya, Watamu, Lamu"
                     className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-slate-400 dark:focus:border-slate-500"
                     disabled={isCreatingSub}
                   />

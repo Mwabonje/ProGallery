@@ -42,6 +42,7 @@ import {
   rewriteUrlToR2,
   getCleanGalleryTitle,
   getCleanGalleryDescription,
+  getCleanGalleryLocation,
   getParentGalleryId,
   parseGalleryMetadata,
   getLockedExtraFileIds,
@@ -1864,6 +1865,11 @@ export const ClientGallery: React.FC = () => {
         .replace(/\s*\[(swipe|grid)\]/gi, "")
         .trim()
         .toUpperCase() || "PORTFOLIO";
+
+    const manualLocation = getCleanGalleryLocation(activeSubGallery || gallery);
+    if (manualLocation) {
+      return `${rawCat} / ${manualLocation.toUpperCase()}`;
+    }
 
     if (activeSubGallery && parentGallery) {
       return `${rawCat} / ${getCleanGalleryTitle(parentGallery).toUpperCase()}`;

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../services/supabase';
 import { Gallery, DEFAULT_SERVICES_SECTION, ServicesSectionConfig } from '../types';
-import { getOptimizedImageUrl, getResponsiveImageSrcSet, rewriteUrlToR2, getCleanGalleryTitle, getParentGalleryId } from '../utils/formatters';
+import { getOptimizedImageUrl, getResponsiveImageSrcSet, rewriteUrlToR2, getCleanGalleryTitle, getCleanGalleryLocation, getParentGalleryId } from '../utils/formatters';
 import { generateSlug } from '../utils/slug';
 import { Helmet } from 'react-helmet-async';
 import { ChevronDown, Menu, X, ArrowUpRight, ArrowRight, Play, MapPin } from 'lucide-react';
@@ -462,6 +462,8 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
   };
 
   const getGalleryLocationLabel = (g: Gallery): string | null => {
+    const manualLocation = getCleanGalleryLocation(g);
+    if (manualLocation) return manualLocation;
     const loc = getGalleryLocation(g);
     if (loc === 'watamu') return 'Watamu';
     if (loc === 'lamu') return 'Lamu';

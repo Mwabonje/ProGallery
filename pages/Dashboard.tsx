@@ -144,6 +144,7 @@ export const Dashboard: React.FC = () => {
   const [selectedWhatsAppGallery, setSelectedWhatsAppGallery] = useState<DashboardGallery | null>(null);
   const [newClientName, setNewClientName] = useState('');
   const [newDescription, setNewDescription] = useState('');
+  const [newLocation, setNewLocation] = useState('');
   const [newCategory, setNewCategory] = useState('Wedding');
   const [newLayout, setNewLayout] = useState<'grid' | 'swipe'>('grid');
   const [newParentGalleryId, setNewParentGalleryId] = useState<string>('');
@@ -790,6 +791,7 @@ export const Dashboard: React.FC = () => {
     setCreateModalType(resolvedMode);
     setNewClientName('');
     setNewDescription('');
+    setNewLocation('');
     setNewParentGalleryId('');
     setNewAgreedAmount('');
     setNewPaidAmount('');
@@ -846,6 +848,7 @@ export const Dashboard: React.FC = () => {
         payloadTitle = JSON.stringify({
           projectTitle: cleanClient,
           projectDescription: cleanDesc,
+          ...(newLocation.trim() ? { location: newLocation.trim() } : {}),
           parentGalleryId: newParentGalleryId || null,
         });
       } else if (cleanDesc) {
@@ -7042,6 +7045,28 @@ export const Dashboard: React.FC = () => {
                           ...galleries.map(g => g.category ? g.category.replace(/\s*\[(swipe|grid)\]/gi, '').trim() : '').filter(c => Boolean(c) && c.toUpperCase() !== 'ABOUT')
                         ])).map(cat => (
                           <option key={cat as string} value={cat as string} />
+                        ))}
+                      </datalist>
+                    </div>
+                  )}
+                  {userEmail === 'ringa.michael@gmail.com' && (
+                    <div>
+                      <label htmlFor="portfolio-location" className="block text-xs font-bold text-[#1F1714] mb-1.5">
+                        Location (Optional)
+                      </label>
+                      <input
+                        id="portfolio-location"
+                        type="text"
+                        list="location-options"
+                        value={newLocation}
+                        onChange={(e) => setNewLocation(e.target.value)}
+                        className="w-full px-3.5 py-2.5 bg-[#FAF7F0] border border-[#E6DFC6] rounded-xl focus:border-[#B58B5C] outline-none transition-all text-xs text-[#1F1714]"
+                        placeholder="e.g. Diani, Kenya, Watamu, Lamu (defaults to Kenyan Coast)"
+                        disabled={isCreating}
+                      />
+                      <datalist id="location-options">
+                        {["Diani, Kenya", "Watamu, Kenya", "Lamu, Kenya", "Malindi, Kenya", "Kilifi, Kenya", "Mombasa, Kenya", "Nairobi, Kenya", "Kenyan Coast"].map(loc => (
+                          <option key={loc} value={loc} />
                         ))}
                       </datalist>
                     </div>
