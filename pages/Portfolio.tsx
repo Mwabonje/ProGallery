@@ -4,9 +4,10 @@ import { supabase } from '../services/supabase';
 import { Gallery, DEFAULT_SERVICES_SECTION, ServicesSectionConfig } from '../types';
 import { getOptimizedImageUrl, getResponsiveImageSrcSet, rewriteUrlToR2, getCleanGalleryTitle, getCleanGalleryLocation, getParentGalleryId } from '../utils/formatters';
 import { generateSlug } from '../utils/slug';
-import { Helmet } from 'react-helmet-async';
 import { ChevronDown, Menu, X, ArrowUpRight, ArrowRight, Play, MapPin } from 'lucide-react';
 import { REAL_HERO_IMAGE_URL } from '../utils/portfolioImages';
+import { SEO } from '../components/SEO';
+import { STATIC_PAGE_SEO } from '../utils/seo';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { formatWhatsappUrl } from '../components/AboutSettingsModal';
 import { PublicHeader } from '../components/PublicHeader';
@@ -508,30 +509,21 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
   const firstPortfolioCover = galleries.find(g => g.coverUrl)?.coverUrl || null;
   const heroBg = heroImageUrl || firstPortfolioCover || REAL_HERO_IMAGE_URL;
 
-const pageTitle =
-  "Mwabonje Photography — Lifestyle, Wedding & Hospitality Photographer in Malindi";
-
-const pageDesc =
-  "Mwabonje Photography is an editorial and lifestyle photography studio based in Malindi, Kenya, capturing coastal weddings, hospitality spaces, and portraits across Watamu, Malindi, and Lamu.";
-
+  const pageTitle = STATIC_PAGE_SEO.home.title;
+  const pageDesc = STATIC_PAGE_SEO.home.description;
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 selection:bg-slate-900 selection:text-white">
-      <Helmet>
-        <title>{pageTitle}</title>
-        <meta name="description" content={pageDesc} />
-        <link rel="canonical" href="https://mwabonje.co.ke/" />
-        <meta property="og:type" content="website" />
-        <meta property="og:url" content="https://mwabonje.co.ke/" />
-        <meta property="og:title" content={pageTitle} />
-        <meta property="og:description" content={pageDesc} />
-        <meta property="og:image" content={heroBg.startsWith('http') ? heroBg : `https://mwabonje.co.ke${heroBg}`} />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:url" content="https://mwabonje.co.ke/" />
-        <meta name="twitter:title" content={pageTitle} />
-        <meta name="twitter:description" content={pageDesc} />
-        <meta name="twitter:image" content={heroBg.startsWith('http') ? heroBg : `https://mwabonje.co.ke${heroBg}`} />
-      </Helmet>
+      <SEO
+        title={pageTitle}
+        description={pageDesc}
+        url={STATIC_PAGE_SEO.home.url}
+        type={STATIC_PAGE_SEO.home.type}
+        image={heroBg || STATIC_PAGE_SEO.home.image}
+        imageAlt={STATIC_PAGE_SEO.home.imageAlt}
+        imageWidth={1200}
+        imageHeight={630}
+      />
 
       {/* Modern Editorial Header */}
       <PublicHeader 

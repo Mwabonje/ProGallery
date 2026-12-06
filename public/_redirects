@@ -11,5 +11,8 @@
 http://mwabonje.netlify.app/*     https://mwabonje.co.ke/:splat                       301!
 https://mwabonje.netlify.app/*    https://mwabonje.co.ke/:splat                       301!
 
+# Dynamic sitemap served by Netlify Function
+/sitemap.xml                      /.netlify/functions/sitemap                          200!
+
 # SPA fallback
 /*                               /index.html                                         200

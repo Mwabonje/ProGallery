@@ -66,9 +66,6 @@ function isIndexablePublishedPost(post, now) {
     return false;
   }
 
-  if (post.password && String(post.password).trim() !== '') return false;
-  if (post.noindex === true) return false;
-
   return true;
 }
 

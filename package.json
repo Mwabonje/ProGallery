@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && node scripts/generate-sitemap.js",
+    "build": "vite build",
+    "sitemap": "node scripts/generate-sitemap.js",
     "preview": "vite preview",
     "start": "node server.ts"
   },

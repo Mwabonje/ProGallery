@@ -56,7 +56,8 @@ import {
   preloadResponsiveImage,
 } from "../utils/imagePreloader";
 
-import { Helmet } from "react-helmet-async";
+import { ManagedHelmet } from "../components/SEO";
+import { CANONICAL_ORIGIN, DEFAULT_OG_IMAGE, formatBrandTitle, normalizeCanonicalUrl, resolveAbsoluteUrl } from "../utils/seo";
 import { PublicHeader } from "../components/PublicHeader";
 import { ProgressiveImage } from "../components/ProgressiveImage";
 import { GalleryLightbox } from "../components/GalleryLightbox";
@@ -1725,11 +1726,11 @@ export const ClientGallery: React.FC = () => {
   if (loading)
     return (
       <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#0b0f17]">
-        <Helmet>
-          <title>Client Gallery | Mwabonje</title>
-          <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-          <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-        </Helmet>
+        <ManagedHelmet>
+          <title data-rh="true">Client Gallery | Mwabonje</title>
+          <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+          <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+        </ManagedHelmet>
         <div className="w-8 h-8 relative flex items-center justify-center">
           <div className="absolute inset-0 border border-slate-100 rounded-full"></div>
           <div className="absolute inset-0 border border-slate-900 border-r-transparent rounded-full animate-spin"></div>
@@ -1740,11 +1741,11 @@ export const ClientGallery: React.FC = () => {
   if (error) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-[#0b0f17] p-4 text-center">
-        <Helmet>
-          <title>Client Gallery | Mwabonje</title>
-          <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-          <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-        </Helmet>
+        <ManagedHelmet>
+          <title data-rh="true">Client Gallery | Mwabonje</title>
+          <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+          <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+        </ManagedHelmet>
         <div className="bg-white dark:bg-[#151c28] p-8 md:p-12 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 max-w-md w-full">
           <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-6">
             {error.toLowerCase().includes("disabled") ? (
@@ -1768,11 +1769,11 @@ export const ClientGallery: React.FC = () => {
   if (!isAuthenticated && galleryPassword) {
       return (
           <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-[#0b0f17] p-4 text-center">
-              <Helmet>
-                  <title>Private Client Gallery | Mwabonje</title>
-                  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-                  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-              </Helmet>
+              <ManagedHelmet>
+                  <title data-rh="true">Private Client Gallery | Mwabonje</title>
+                  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+                  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+              </ManagedHelmet>
               <div className="bg-white dark:bg-[#151c28] p-8 md:p-12 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 max-w-md w-full">
                   <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-6">
                       <Lock className="w-8 h-8 text-slate-400" />
@@ -1894,6 +1895,17 @@ export const ClientGallery: React.FC = () => {
     return `${rawCat} / ${locationLabel}`;
   })();
 
+  const portfolioTitle = formatBrandTitle(displayGalleryTitle, "Portfolio | Mwabonje Photography");
+  const portfolioDesc =
+    displayGalleryDescription ||
+    `Explore the ${displayGalleryTitle} photography collection by Mwabonje — capturing authentic lifestyle and documentary moments on the Kenyan coast.`;
+  const portfolioPath =
+    typeof window !== "undefined"
+      ? window.location.pathname
+      : `/${generateSlug((parentGallery || gallery)?.client_name || "")}`;
+  const portfolioCanonical = normalizeCanonicalUrl(portfolioPath || CANONICAL_ORIGIN);
+  const portfolioImage = resolveAbsoluteUrl(heroCoverFile?.file_url, DEFAULT_OG_IMAGE);
+
   return (
     <div
       className={`min-h-screen ${isPortfolio ? "bg-[#FAF8F5] dark:bg-[#0b0f17]" : "bg-[#FAF7F2] dark:bg-[#0b0f17]"} text-slate-900 dark:text-slate-100 select-none ${
@@ -1910,27 +1922,34 @@ export const ClientGallery: React.FC = () => {
           />
         </div>
       )}
-      <Helmet>
-        {isPortfolio ? (
-          <>
-            <title>{`${displayGalleryTitle} | Mwabonje Photography`}</title>
-            <meta
-              name="description"
-              content={displayGalleryDescription || `Explore the ${displayGalleryTitle} photography collection by Mwabonje — capturing authentic lifestyle and documentary moments on the Kenyan coast.`}
-            />
-            <meta property="og:title" content={`${displayGalleryTitle} | Mwabonje Photography`} />
-            <meta property="og:description" content={displayGalleryDescription || `Explore the ${displayGalleryTitle} photography collection by Mwabonje — capturing authentic lifestyle and documentary moments on the Kenyan coast.`} />
-            <meta name="twitter:title" content={`${displayGalleryTitle} | Mwabonje Photography`} />
-            <meta name="twitter:description" content={displayGalleryDescription || `Explore the ${displayGalleryTitle} photography collection by Mwabonje — capturing authentic lifestyle and documentary moments on the Kenyan coast.`} />
-          </>
-        ) : (
-          <>
-            <title>{isAuthenticated ? `${displayGalleryTitle} | Client Gallery` : "Private Client Gallery | Mwabonje"}</title>
-            <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-            <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-          </>
+      <ManagedHelmet>
+        <title data-rh="true">
+          {isPortfolio
+            ? portfolioTitle
+            : isAuthenticated
+            ? `${displayGalleryTitle} | Client Gallery`
+            : "Private Client Gallery | Mwabonje"}
+        </title>
+        {isPortfolio && <meta name="description" content={portfolioDesc} data-rh="true" />}
+        {isPortfolio && <link rel="canonical" href={portfolioCanonical} data-rh="true" />}
+        {isPortfolio && <meta property="og:type" content="website" data-rh="true" />}
+        {isPortfolio && <meta property="og:url" content={portfolioCanonical} data-rh="true" />}
+        {isPortfolio && <meta property="og:title" content={portfolioTitle} data-rh="true" />}
+        {isPortfolio && <meta property="og:description" content={portfolioDesc} data-rh="true" />}
+        {isPortfolio && <meta property="og:image" content={portfolioImage} data-rh="true" />}
+        {isPortfolio && <meta property="og:image:alt" content={portfolioTitle} data-rh="true" />}
+        {isPortfolio && <meta name="twitter:card" content="summary_large_image" data-rh="true" />}
+        {isPortfolio && <meta name="twitter:url" content={portfolioCanonical} data-rh="true" />}
+        {isPortfolio && <meta name="twitter:title" content={portfolioTitle} data-rh="true" />}
+        {isPortfolio && <meta name="twitter:description" content={portfolioDesc} data-rh="true" />}
+        {isPortfolio && <meta name="twitter:image" content={portfolioImage} data-rh="true" />}
+        {!isPortfolio && (
+          <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
         )}
-      </Helmet>
+        {!isPortfolio && (
+          <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+        )}
+      </ManagedHelmet>
 
       {/* Navigation Header */}
       {isPortfolio ? (

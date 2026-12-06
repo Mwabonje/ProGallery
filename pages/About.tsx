@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
 import { 
   Menu, 
   X, 
@@ -15,6 +14,8 @@ import {
 import { supabase } from '../services/supabase';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PublicHeader } from '../components/PublicHeader';
+import { SEO } from '../components/SEO';
+import { CANONICAL_ORIGIN, STATIC_PAGE_SEO } from '../utils/seo';
 import { getOptimizedImageUrl, rewriteUrlToR2 } from '../utils/formatters';
 import { REAL_ABOUT_IMAGE_URL } from '../utils/portfolioImages';
 import { 
@@ -363,45 +364,38 @@ export const About: React.FC = () => {
     return "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-6 md:gap-8";
   };
 
+  const aboutBreadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": `${CANONICAL_ORIGIN}/`
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "About",
+        "item": `${CANONICAL_ORIGIN}/about`
+      }
+    ]
+  };
+
   return (
     <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 selection:bg-slate-900 selection:text-white">
-      <Helmet>
-        <title>About Mwabonje — Portrait &amp; Lifestyle Photographer in Malindi, Kenya</title>
-        <meta name="description" content="Meet Mwabonje, an East African visual storyteller and lifestyle photographer based in Malindi, Kilifi County — capturing documentary portraits, coastal weddings, and architectural narratives across Watamu, Malindi, and Lamu." />
-        <link rel="canonical" href="https://mwabonje.co.ke/about" />
-        <meta property="og:type" content="profile" />
-        <meta property="og:url" content="https://mwabonje.co.ke/about" />
-        <meta property="og:title" content="About Mwabonje — Portrait &amp; Lifestyle Photographer in Malindi, Kenya" />
-        <meta property="og:description" content="Meet Mwabonje, an East African visual storyteller and lifestyle photographer based in Malindi, Kilifi County — capturing documentary portraits, coastal weddings, and architectural narratives across Watamu, Malindi, and Lamu." />
-        <meta property="og:image" content={displayImage || "https://mwabonje.co.ke/og-image.jpg"} />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:url" content="https://mwabonje.co.ke/about" />
-        <meta name="twitter:title" content="About Mwabonje — Portrait &amp; Lifestyle Photographer in Malindi, Kenya" />
-        <meta name="twitter:description" content="Meet Mwabonje, an East African visual storyteller and lifestyle photographer based in Malindi, Kilifi County — capturing documentary portraits, coastal weddings, and architectural narratives across Watamu, Malindi, and Lamu." />
-        <meta name="twitter:image" content={displayImage || "https://mwabonje.co.ke/og-image.jpg"} />
-        <script type="application/ld+json">
-          {JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "BreadcrumbList",
-            "itemListElement": [
-              {
-                "@type": "ListItem",
-                "position": 1,
-                "name": "Home",
-                "item": "https://mwabonje.co.ke/"
-              },
-              {
-                "@type": "ListItem",
-                "position": 2,
-                "name": "About",
-                "item": "https://mwabonje.co.ke/about"
-              }
-            ]
-          })}
-        </script>
-      </Helmet>
+      <SEO
+        title={STATIC_PAGE_SEO.about.title}
+        description={STATIC_PAGE_SEO.about.description}
+        url={STATIC_PAGE_SEO.about.url}
+        type={STATIC_PAGE_SEO.about.type}
+        image={displayImage || STATIC_PAGE_SEO.about.image}
+        imageAlt={STATIC_PAGE_SEO.about.imageAlt}
+        imageWidth={1200}
+        imageHeight={630}
+        structuredData={aboutBreadcrumbSchema}
+      />
 
       {/* Navigation Header */}
       <PublicHeader brandName={settings.brandName} contactLink={settings.contactLink} />

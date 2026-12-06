@@ -12,7 +12,7 @@ import { getApiUrl } from '../utils/api';
 import { useUpload } from '../contexts/UploadContext';
 import { useNavigate } from 'react-router-dom';
 import JSZip from 'jszip';
-import { Helmet } from 'react-helmet-async';
+import { ManagedHelmet } from '../components/SEO';
 import { WhatsAppDeliveryShareModal } from '../components/WhatsAppDeliveryShareModal';
 
 export const GalleryManager: React.FC = () => {
@@ -1023,11 +1023,11 @@ export const GalleryManager: React.FC = () => {
 
   if (!gallery) return (
       <div className="p-8 flex justify-center items-center h-[50vh]">
-          <Helmet>
-            <title>Gallery Manager | Mwabonje</title>
-            <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-            <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-          </Helmet>
+          <ManagedHelmet>
+            <title data-rh="true">Gallery Manager | Mwabonje</title>
+            <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+            <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+          </ManagedHelmet>
           <div className="w-8 h-8 relative flex items-center justify-center">
               <div className="absolute inset-0 border border-slate-100 rounded-full"></div>
               <div className="absolute inset-0 border border-slate-900 border-r-transparent rounded-full animate-spin"></div>
@@ -1054,11 +1054,11 @@ export const GalleryManager: React.FC = () => {
 
   return (
     <div className="min-h-full bg-gray-50 dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 font-sans pb-20 transition-colors duration-300">
-      <Helmet>
-        <title>Gallery Manager | Mwabonje</title>
-        <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-        <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-      </Helmet>
+      <ManagedHelmet>
+        <title data-rh="true">Gallery Manager | Mwabonje</title>
+        <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+        <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+      </ManagedHelmet>
       {schemaMissing && (
         <div className="bg-rose-50 dark:bg-rose-950/40 border-l-4 border-rose-500 p-4 rounded text-rose-700 dark:text-rose-300 mb-6 mx-4 md:mx-8 mt-4">
           <h3 className="font-bold text-lg">Database Schema Update Required</h3>

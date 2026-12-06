@@ -1,17 +1,116 @@
 import { Context } from "@netlify/edge-functions";
+import {
+  CANONICAL_ORIGIN,
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGE_ALT,
+  STATIC_PAGE_SEO,
+  isBlogPostPubliclyIndexable,
+  resolveBlogSeo,
+} from "../../utils/seo.ts";
+
+const escapeHtml = (val: string): string =>
+  val.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const escapeAttr = (val: string): string =>
+  val
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+/**
+ * Strips all existing SEO head tags that are dynamically managed per route
+ * so exactly one canonical, title, description, OG, Twitter, or robots set exists.
+ */
+const stripManagedSeoTags = (targetHtml: string): string => {
+  let out = targetHtml;
+  out = out.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, "");
+  out = out.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>/gi, "");
+  out = out.replace(
+    /<meta\b[^>]*\bname=["'](?:description|robots|googlebot|twitter:card|twitter:url|twitter:title|twitter:description|twitter:image|twitter:image:alt)["'][^>]*>/gi,
+    ""
+  );
+  out = out.replace(
+    /<meta\b[^>]*\bproperty=["'](?:og:title|og:description|og:type|og:url|og:image|og:image:width|og:image:height|og:image:alt|article:published_time|article:author)["'][^>]*>/gi,
+    ""
+  );
+  return out;
+};
+
+interface HeadMetaOptions {
+  title: string;
+  description: string;
+  url?: string;
+  canonicalUrl?: string;
+  image?: string;
+  imageAlt?: string;
+  imageWidth?: string;
+  imageHeight?: string;
+  type?: string;
+  noindex?: boolean;
+}
+
+const injectManagedSeoTags = (targetHtml: string, opts: HeadMetaOptions): string => {
+  const cleaned = stripManagedSeoTags(targetHtml);
+  const lines: string[] = [
+    `  <title data-rh="true" data-seo-static="true">${escapeHtml(opts.title)}</title>`,
+    `  <meta name="description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
+  ];
+
+  if (opts.noindex) {
+    lines.push(
+      `  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" data-seo-static="true" />`,
+      `  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" data-seo-static="true" />`
+    );
+  } else {
+    const canonical = opts.canonicalUrl || opts.url || `${CANONICAL_ORIGIN}/`;
+    const image = opts.image || DEFAULT_OG_IMAGE;
+    const imageAlt = opts.imageAlt || opts.title || DEFAULT_OG_IMAGE_ALT;
+    const type = opts.type || "website";
+
+    lines.push(
+      `  <link rel="canonical" href="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta property="og:type" content="${escapeAttr(type)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta property="og:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta property="og:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta property="og:description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta property="og:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta property="og:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`
+    );
+
+    if (opts.imageWidth) {
+      lines.push(
+        `  <meta property="og:image:width" content="${escapeAttr(opts.imageWidth)}" data-rh="true" data-seo-static="true" />`
+      );
+    }
+    if (opts.imageHeight) {
+      lines.push(
+        `  <meta property="og:image:height" content="${escapeAttr(opts.imageHeight)}" data-rh="true" data-seo-static="true" />`
+      );
+    }
+
+    lines.push(
+      `  <meta name="twitter:card" content="summary_large_image" data-rh="true" data-seo-static="true" />`,
+      `  <meta name="twitter:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta name="twitter:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta name="twitter:description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta name="twitter:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`
+    );
+  }
+
+  const block = `${lines.join("\n")}\n</head>`;
+  // Function replacer avoids special "$" pattern substitution (e.g. "$500" in blog titles/excerpts)
+  return cleaned.replace(/<\/head>/i, () => block);
+};
 
 export default async (request: Request, context: Context) => {
   const url = new URL(request.url);
   const path = url.pathname;
 
   // Canonical Domain Consolidation: 301 redirect legacy netlify hostname to mwabonje.co.ke
-  
-// Canonical Domain Consolidation: 301 redirect legacy netlify hostname to mwabonje.co.ke
-if (url.hostname === "mwabonje.netlify.app") {
-  return Response.redirect(`https://mwabonje.co.ke${path}${url.search}`, 301);
-}
-
-
+  if (url.hostname === "mwabonje.netlify.app") {
+    return Response.redirect(`${CANONICAL_ORIGIN}${path}${url.search}`, 301);
+  }
 
   // Fast bypass for API endpoints, Netlify internal functions, and static files
   if (
@@ -31,7 +130,6 @@ if (url.hostname === "mwabonje.netlify.app") {
 
   // Fetch the original HTML response
   const response = await context.next();
-  // Ensure we only process HTML responses
   const contentType = response.headers.get("content-type");
   if (!contentType || !contentType.includes("text/html")) {
     return response;
@@ -40,15 +138,17 @@ if (url.hostname === "mwabonje.netlify.app") {
   let html = await response.text();
 
   const isUUID = /^\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(path);
-  const isProtectedAdminRoute = path.startsWith('/dashboard') || path.startsWith('/admin') || path.startsWith('/login');
-  const isPrivateGalleryRoute = path.startsWith('/g/') || path.startsWith('/gallery/') || isUUID;
-  
-  const cleanPath = path === '/' ? '/' : path.replace(/\/+$/, '');
-  const isBlogPostRoute = cleanPath.startsWith('/blog/') && cleanPath !== '/blog';
-  const isBlogIndex = cleanPath === '/blog';
-  const isAboutRoute = cleanPath === '/about';
-  const isFaqRoute = cleanPath === '/faq';
-  const isHomeRoute = cleanPath === '/' || cleanPath === '';
+  const isProtectedAdminRoute =
+    path.startsWith("/dashboard") || path.startsWith("/admin") || path.startsWith("/login");
+  const isPrivateGalleryRoute =
+    path.startsWith("/g/") || path.startsWith("/gallery/") || isUUID;
+
+  const cleanPath = path === "/" ? "/" : path.replace(/\/+$/, "");
+  const isBlogPostRoute = cleanPath.startsWith("/blog/") && cleanPath !== "/blog";
+  const isBlogIndex = cleanPath === "/blog";
+  const isAboutRoute = cleanPath === "/about";
+  const isFaqRoute = cleanPath === "/faq";
+  const isHomeRoute = cleanPath === "/" || cleanPath === "";
 
   // @ts-ignore
   const supabaseUrl = Netlify.env.get("VITE_SUPABASE_URL") || "https://bdaqtpyzqutelkdgcoex.supabase.co";
@@ -56,117 +156,115 @@ if (url.hostname === "mwabonje.netlify.app") {
   const supabaseKey = Netlify.env.get("VITE_SUPABASE_ANON_KEY") || "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
 
   const headers = {
-    "apikey": supabaseKey,
-    "Authorization": `Bearer ${supabaseKey}`
+    apikey: supabaseKey,
+    Authorization: `Bearer ${supabaseKey}`,
   };
 
   const responseHeaders = new Headers(response.headers);
 
-  // Ensures exactly one canonical tag, og:url, and twitter:url exist
-  const setCanonicalAndUrl = (targetHtml: string, canonicalUrl: string): string => {
-    let out = targetHtml;
-    // Strip existing tags
-    out = out.replace(/<link\s+[^>]*rel=["']canonical["'][^>]*>/gi, '');
-    out = out.replace(/<link\s+[^>]*href=["'][^"']*["']\s+rel=["']canonical["'][^>]*>/gi, '');
-    out = out.replace(/<meta\s+[^>]*property=["']og:url["'][^>]*>/gi, '');
-    out = out.replace(/<meta\s+[^>]*name=["']twitter:url["'][^>]*>/gi, '');
-
-    // Inject exactly one pristine set right before </head>
-    const injection = `  <link rel="canonical" href="${canonicalUrl}" />\n  <meta property="og:url" content="${canonicalUrl}" />\n  <meta name="twitter:url" content="${canonicalUrl}" />\n</head>`;
-    return out.replace('</head>', injection);
-  };
-
-  const setMetaTags = (targetHtml: string, title: string, description: string, image?: string, type = "website") => {
-    let out = targetHtml;
-    out = out.replace(/<title>.*?<\/title>/i, `<title>${title.replace(/</g, '&lt;')}</title>`);
-    out = out.replace(/<meta name="description" content=".*?" \/>/i, `<meta name="description" content="${description.replace(/"/g, '&quot;')}" />`);
-    out = out.replace(/<meta property="og:title" content=".*?" \/>/i, `<meta property="og:title" content="${title.replace(/"/g, '&quot;')}" />`);
-    out = out.replace(/<meta property="og:description" content=".*?" \/>/i, `<meta property="og:description" content="${description.replace(/"/g, '&quot;')}" />`);
-    out = out.replace(/<meta property="og:type" content=".*?" \/>/i, `<meta property="og:type" content="${type}" />`);
-    out = out.replace(/<meta name="twitter:title" content=".*?" \/>/i, `<meta name="twitter:title" content="${title.replace(/"/g, '&quot;')}" />`);
-    out = out.replace(/<meta name="twitter:description" content=".*?" \/>/i, `<meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}" />`);
-    if (image) {
-      out = out.replace(/<meta property="og:image" content=".*?" \/>/i, `<meta property="og:image" content="${image}" />`);
-      out = out.replace(/<meta name="twitter:image" content=".*?" \/>/i, `<meta name="twitter:image" content="${image}" />`);
-    }
-    return out;
-  };
-
   try {
     if (isPrivateGalleryRoute || isProtectedAdminRoute) {
-      // SECURITY & SEO PROTECTION:
-      // 1. Strictly set X-Robots-Tag response header
       responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
       responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
 
-      // 2. Inject meta robots noindex tags into HTML
-      const robotsTags = `  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />\n  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />\n</head>`;
-      html = html.replace('</head>', robotsTags);
-
-      // 3. Remove any canonical URL tag on protected routes
-      html = html.replace(/<link\s+[^>]*rel=["']canonical["'][^>]*>/gi, '');
-      html = html.replace(/<link\s+[^>]*href=["'][^"']*["']\s+rel=["']canonical["'][^>]*>/gi, '');
-
-      // 4. Scrub crawler metadata: do NOT expose private client names, titles, or private photos
-      const genericTitle = isProtectedAdminRoute 
-        ? (path.startsWith('/login') ? "Photographer Portal | Mwabonje" : "Dashboard | Mwabonje") 
+      const genericTitle = isProtectedAdminRoute
+        ? path.startsWith("/login")
+          ? "Photographer Portal | Mwabonje"
+          : "Dashboard | Mwabonje"
         : "Private Client Gallery | Mwabonje";
-      const genericDescription = isProtectedAdminRoute 
-        ? "Mwabonje Photographer Portal" 
+      const genericDescription = isProtectedAdminRoute
+        ? "Mwabonje Photographer Portal"
         : "Private client delivery gallery.";
-      
-      html = setMetaTags(html, genericTitle, genericDescription, "", "website");
-      html = html.replace(/<meta property="og:image" content=".*?" \/>/i, '');
-      html = html.replace(/<meta name="twitter:image" content=".*?" \/>/i, '');
-    } else if (isBlogPostRoute) {
-      const canonicalOrigin = "https://mwabonje.co.ke";
-      const canonicalUrl = `${canonicalOrigin}${cleanPath}`;
-      html = setCanonicalAndUrl(html, canonicalUrl);
 
-      const slug = cleanPath.split('/').pop();
-      const res = await fetch(`${supabaseUrl}/rest/v1/blogs?slug=eq.${slug}&select=title,excerpt,cover_image&limit=1`, { headers });
-      
+      html = injectManagedSeoTags(html, {
+        title: genericTitle,
+        description: genericDescription,
+        noindex: true,
+      });
+    } else if (isBlogPostRoute) {
+      const slug = decodeURIComponent(cleanPath.split("/").pop() || "");
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/blogs?slug=eq.${encodeURIComponent(slug)}&select=slug,title,excerpt,seo_title,seo_description,cover_image,status,date&limit=1`,
+        { headers }
+      );
+
+      let handled = false;
       if (res.ok) {
         const posts = await res.json();
-        if (posts && posts.length > 0) {
+        if (Array.isArray(posts) && posts.length > 0) {
           const post = posts[0];
-          const title = `${post.title} | Mwabonje`;
-          const description = post.excerpt || "";
-          const image = post.cover_image || "https://mwabonje.co.ke/og-image.jpg";
-          html = setMetaTags(html, title, description, image, "article");
+          if (isBlogPostPubliclyIndexable(post)) {
+            const seo = resolveBlogSeo(post);
+            html = injectManagedSeoTags(html, {
+              title: seo.title,
+              description: seo.description,
+              canonicalUrl: seo.canonicalUrl,
+              image: seo.image,
+              imageAlt: seo.imageAlt,
+              type: "article",
+            });
+            handled = true;
+          } else {
+            // Draft or future-scheduled post must NOT receive indexable public metadata
+            responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+            responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
+            html = injectManagedSeoTags(html, {
+              title: "Post Not Found | Mwabonje",
+              description: "Post not found",
+              noindex: true,
+            });
+            handled = true;
+          }
         }
       }
+
+      if (!handled) {
+        // Missing slug or failed fetch: do not emit stale homepage metadata as canonical
+        responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+        responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
+        html = injectManagedSeoTags(html, {
+          title: "Post Not Found | Mwabonje",
+          description: "Post not found",
+          noindex: true,
+        });
+      }
     } else if (isAboutRoute) {
-      const canonicalUrl = "https://mwabonje.co.ke/about";
-      html = setCanonicalAndUrl(html, canonicalUrl);
-      const title = "About Mwabonje — Portrait & Lifestyle Photographer in Malindi, Kenya";
-      const description = "Meet Mwabonje, an East African visual storyteller and lifestyle photographer based in Malindi, Kilifi County — capturing documentary portraits, coastal weddings, and architectural narratives across Watamu, Malindi, and Lamu.";
-      html = setMetaTags(html, title, description, "https://mwabonje.co.ke/og-image.jpg", "profile");
+      html = injectManagedSeoTags(html, {
+        ...STATIC_PAGE_SEO.about,
+        canonicalUrl: STATIC_PAGE_SEO.about.url,
+        imageWidth: "1200",
+        imageHeight: "630",
+      });
     } else if (isFaqRoute) {
-      const canonicalUrl = "https://mwabonje.co.ke/faq";
-      html = setCanonicalAndUrl(html, canonicalUrl);
-      const title = "Photography FAQs & Investment Guide | Mwabonje Malindi, Kenya";
-      const description = "Find answers to frequently asked questions about booking wedding photography, portraits, hospitality shoots, payment schedules, and photo delivery with Mwabonje in Malindi, Watamu, and Lamu.";
-      html = setMetaTags(html, title, description, "https://mwabonje.co.ke/og-image.jpg", "website");
+      html = injectManagedSeoTags(html, {
+        ...STATIC_PAGE_SEO.faq,
+        canonicalUrl: STATIC_PAGE_SEO.faq.url,
+      });
     } else if (isBlogIndex) {
-      const canonicalUrl = "https://mwabonje.co.ke/blog";
-      html = setCanonicalAndUrl(html, canonicalUrl);
-      const title = "Journal & Stories | Mwabonje Photography — Malindi, Kenya";
-      const description = "Stories, wedding photography highlights, behind-the-scenes journals, and coastal visual narratives from Mwabonje Photography across Malindi, Watamu, and Lamu.";
-      html = setMetaTags(html, title, description, "https://mwabonje.co.ke/og-image.jpg", "website");
+      html = injectManagedSeoTags(html, {
+        ...STATIC_PAGE_SEO.blog,
+        canonicalUrl: STATIC_PAGE_SEO.blog.url,
+        imageWidth: "1200",
+        imageHeight: "630",
+      });
     } else if (isHomeRoute) {
-      const canonicalUrl = "https://mwabonje.co.ke/";
-      html = setCanonicalAndUrl(html, canonicalUrl);
+      html = injectManagedSeoTags(html, {
+        ...STATIC_PAGE_SEO.home,
+        canonicalUrl: STATIC_PAGE_SEO.home.url,
+        imageWidth: "1200",
+        imageHeight: "630",
+      });
     } else {
-      // Any other public route: normalize to canonical absolute URL on https://mwabonje.co.ke
-      const canonicalUrl = `https://mwabonje.co.ke${cleanPath}`;
-      html = setCanonicalAndUrl(html, canonicalUrl);
+      // Other public routes (e.g. portfolio collections /:galleryId)
+      html = injectManagedSeoTags(html, {
+        ...STATIC_PAGE_SEO.home,
+        canonicalUrl: `${CANONICAL_ORIGIN}${cleanPath}`,
+      });
     }
   } catch (e) {
     console.error("OG injection error:", e);
   }
 
-  // Return the modified response with updated headers
   return new Response(html, {
     status: response.status,
     statusText: response.statusText,

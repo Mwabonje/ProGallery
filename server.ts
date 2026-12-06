@@ -7,6 +7,14 @@ import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand, Lis
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createServer as createViteServer } from "vite";
 import rateLimit from "express-rate-limit";
+import {
+  CANONICAL_ORIGIN,
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGE_ALT,
+  STATIC_PAGE_SEO,
+  isBlogPostPubliclyIndexable,
+  resolveBlogSeo,
+} from "./utils/seo";
 
 async function startServer() {
   const app = express();
@@ -838,36 +846,101 @@ async function startServer() {
     });
   }
 
-  const injectOGTags = (html: string, title: string, description: string, image: string, type: string = "website", canonicalUrl?: string) => {
-    let newHtml = html;
-    newHtml = newHtml.replace(/<title>.*?<\/title>/, `<title>${title.replace(/</g, '&lt;')}</title>`);
-    newHtml = newHtml.replace(/<meta property="og:title" content=".*?" \/>/, `<meta property="og:title" content="${title.replace(/"/g, '&quot;')}" />`);
-    newHtml = newHtml.replace(/<meta property="og:description" content=".*?" \/>/, `<meta property="og:description" content="${description.replace(/"/g, '&quot;')}" />`);
-    newHtml = newHtml.replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${description.replace(/"/g, '&quot;')}" />`);
-    newHtml = newHtml.replace(/<meta property="og:image" content=".*?" \/>/, `<meta property="og:image" content="${image}" />`);
-    newHtml = newHtml.replace(/<meta property="og:type" content=".*?" \/>/, `<meta property="og:type" content="${type}" />`);
-    
-    newHtml = newHtml.replace(/<meta name="twitter:title" content=".*?" \/>/, `<meta name="twitter:title" content="${title.replace(/"/g, '&quot;')}" />`);
-    newHtml = newHtml.replace(/<meta name="twitter:description" content=".*?" \/>/, `<meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}" />`);
-    newHtml = newHtml.replace(/<meta name="twitter:image" content=".*?" \/>/, `<meta name="twitter:image" content="${image}" />`);
+  const escapeHtml = (val: string) =>
+    val.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-    if (canonicalUrl) {
-      if (newHtml.includes('<link rel="canonical"')) {
-        newHtml = newHtml.replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${canonicalUrl}" />`);
-      } else {
-        newHtml = newHtml.replace('</head>', `  <link rel="canonical" href="${canonicalUrl}" />\n</head>`);
+  const escapeAttr = (val: string) =>
+    val
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  const escapeXml = (val: string) =>
+    String(val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const stripManagedSeoTags = (targetHtml: string): string => {
+    let out = targetHtml;
+    out = out.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, "");
+    out = out.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>/gi, "");
+    out = out.replace(
+      /<meta\b[^>]*\bname=["'](?:description|robots|googlebot|twitter:card|twitter:url|twitter:title|twitter:description|twitter:image|twitter:image:alt)["'][^>]*>/gi,
+      ""
+    );
+    out = out.replace(
+      /<meta\b[^>]*\bproperty=["'](?:og:title|og:description|og:type|og:url|og:image|og:image:width|og:image:height|og:image:alt|article:published_time|article:author)["'][^>]*>/gi,
+      ""
+    );
+    return out;
+  };
+
+  const injectManagedSeoTags = (
+    targetHtml: string,
+    opts: {
+      title: string;
+      description: string;
+      url?: string;
+      canonicalUrl?: string;
+      image?: string;
+      imageAlt?: string;
+      imageWidth?: string;
+      imageHeight?: string;
+      type?: string;
+      noindex?: boolean;
+    }
+  ) => {
+    const cleaned = stripManagedSeoTags(targetHtml);
+    const lines: string[] = [
+      `  <title data-rh="true" data-seo-static="true">${escapeHtml(opts.title)}</title>`,
+      `  <meta name="description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
+    ];
+
+    if (opts.noindex) {
+      lines.push(
+        `  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" data-seo-static="true" />`,
+        `  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" data-seo-static="true" />`
+      );
+    } else {
+      const canonical = opts.canonicalUrl || opts.url || `${CANONICAL_ORIGIN}/`;
+      const image = opts.image || DEFAULT_OG_IMAGE;
+      const imageAlt = opts.imageAlt || opts.title || DEFAULT_OG_IMAGE_ALT;
+      const type = opts.type || "website";
+
+      lines.push(
+        `  <link rel="canonical" href="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta property="og:type" content="${escapeAttr(type)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta property="og:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta property="og:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta property="og:description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta property="og:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta property="og:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`
+      );
+      if (opts.imageWidth) {
+        lines.push(
+          `  <meta property="og:image:width" content="${escapeAttr(opts.imageWidth)}" data-rh="true" data-seo-static="true" />`
+        );
       }
-      if (newHtml.includes('<meta property="og:url"')) {
-        newHtml = newHtml.replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${canonicalUrl}" />`);
-      } else {
-        newHtml = newHtml.replace('</head>', `  <meta property="og:url" content="${canonicalUrl}" />\n</head>`);
+      if (opts.imageHeight) {
+        lines.push(
+          `  <meta property="og:image:height" content="${escapeAttr(opts.imageHeight)}" data-rh="true" data-seo-static="true" />`
+        );
       }
-      if (newHtml.includes('<meta name="twitter:url"')) {
-        newHtml = newHtml.replace(/<meta name="twitter:url"[^>]*>/, `<meta name="twitter:url" content="${canonicalUrl}" />`);
-      }
+      lines.push(
+        `  <meta name="twitter:card" content="summary_large_image" data-rh="true" data-seo-static="true" />`,
+        `  <meta name="twitter:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta name="twitter:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta name="twitter:description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
+        `  <meta name="twitter:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`
+      );
     }
 
-    return newHtml;
+    const block = `${lines.join("\n")}\n</head>`;
+    return cleaned.replace(/<\/head>/i, () => block);
   };
 
   const getBaseHtml = async (req: express.Request) => {
@@ -883,19 +956,13 @@ async function startServer() {
 
   app.get("/sitemap.xml", async (req, res, next) => {
     try {
-      const distSitemap = path.join(process.cwd(), "dist", "sitemap.xml");
-      const publicSitemap = path.join(process.cwd(), "public", "sitemap.xml");
-      const targetFile = fs.existsSync(distSitemap) ? distSitemap : (fs.existsSync(publicSitemap) ? publicSitemap : null);
+      const domain =
+        process.env.SITE_URL && !process.env.SITE_URL.includes("netlify.app")
+          ? process.env.SITE_URL.replace(/\/$/, "")
+          : CANONICAL_ORIGIN;
 
-      if (targetFile) {
-        res.header('Content-Type', 'application/xml; charset=UTF-8');
-        return res.sendFile(targetFile);
-      }
-
-      const domain = (process.env.SITE_URL && !process.env.SITE_URL.includes('netlify.app')) 
-        ? process.env.SITE_URL.replace(/\/$/, '') 
-        : 'https://mwabonje.co.ke';
-
+      const UUID_REGEX =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
       const urlEntries = new Map<string, { loc: string; lastmod: string | null }>([
         [`${domain}/`, { loc: `${domain}/`, lastmod: null }],
         [`${domain}/about`, { loc: `${domain}/about`, lastmod: null }],
@@ -903,50 +970,79 @@ async function startServer() {
         [`${domain}/blog`, { loc: `${domain}/blog`, lastmod: null }],
       ]);
 
+      const publicSupabaseKey =
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        process.env.REACT_APP_SUPABASE_ANON_KEY ||
+        "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
+
+      let fetchedLive = false;
       try {
-        const publicSupabaseKey =
-          process.env.VITE_SUPABASE_ANON_KEY ||
-          process.env.REACT_APP_SUPABASE_ANON_KEY ||
-          "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
-        const blogsRes = await fetch(`${supabaseUrl}/rest/v1/blogs?select=slug,date,created_at,status&or=(status.eq.published,status.eq.scheduled,status.is.null)&order=date.desc`, {
-          headers: { apikey: publicSupabaseKey, Authorization: `Bearer ${publicSupabaseKey}` }
-        });
-        if (blogsRes.ok) {
-          const rows = await blogsRes.json();
-          const now = new Date();
-          if (Array.isArray(rows)) {
-            for (const b of rows) {
-              if (!b || typeof b.slug !== 'string') continue;
-              const cleanSlug = b.slug.trim().replace(/^\/+|\/+$/g, '');
-              if (!cleanSlug || cleanSlug.includes('/')) continue;
-              const status = String(b.status || 'published').toLowerCase().trim();
-              if (status === 'scheduled') {
-                const d = new Date(b.date);
-                if (isNaN(d.getTime()) || d > now) continue;
-              } else if (status !== 'published') {
-                continue;
-              }
-              const loc = `${domain}/blog/${encodeURIComponent(cleanSlug)}`;
-              const rawDate = b.date || b.created_at;
-              const parsedDate = rawDate ? new Date(rawDate) : null;
-              const lastmod = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate.toISOString().split('T')[0] : null;
-              if (!urlEntries.has(loc)) urlEntries.set(loc, { loc, lastmod });
+        const pageSize = 1000;
+        let offset = 0;
+        const now = new Date();
+        while (true) {
+          const blogsRes = await fetch(
+            `${supabaseUrl}/rest/v1/blogs?select=slug,date,created_at,status&or=(status.eq.published,status.eq.scheduled,status.is.null)&order=date.desc`,
+            {
+              headers: {
+                apikey: publicSupabaseKey,
+                Authorization: `Bearer ${publicSupabaseKey}`,
+                Range: `${offset}-${offset + pageSize - 1}`,
+              },
             }
+          );
+          if (!blogsRes.ok) break;
+          const rows = await blogsRes.json();
+          if (!Array.isArray(rows)) break;
+          fetchedLive = true;
+
+          for (const b of rows) {
+            if (!b || typeof b.slug !== "string") continue;
+            const cleanSlug = b.slug.trim().replace(/^\/+|\/+$/g, "");
+            if (!cleanSlug || cleanSlug.includes("/") || UUID_REGEX.test(cleanSlug)) continue;
+            if (!isBlogPostPubliclyIndexable(b, now)) continue;
+            const loc = `${domain}/blog/${encodeURIComponent(cleanSlug)}`;
+            const rawDate = b.date || b.created_at;
+            const parsedDate = rawDate ? new Date(rawDate) : null;
+            const lastmod =
+              parsedDate && !isNaN(parsedDate.getTime())
+                ? parsedDate.toISOString().split("T")[0]
+                : null;
+            if (!urlEntries.has(loc)) urlEntries.set(loc, { loc, lastmod });
           }
+
+          if (rows.length < pageSize) break;
+          offset += pageSize;
         }
       } catch (fetchErr) {
         console.warn("Dynamic blog fetch for /sitemap.xml failed:", fetchErr);
       }
 
-      let sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`;
+      if (!fetchedLive) {
+        const distSitemap = path.join(process.cwd(), "dist", "sitemap.xml");
+        const publicSitemap = path.join(process.cwd(), "public", "sitemap.xml");
+        const fallbackFile = fs.existsSync(distSitemap)
+          ? distSitemap
+          : fs.existsSync(publicSitemap)
+          ? publicSitemap
+          : null;
+        if (fallbackFile) {
+          res.header("Content-Type", "application/xml; charset=UTF-8");
+          res.header("Cache-Control", "public, max-age=300");
+          return res.sendFile(fallbackFile);
+        }
+      }
+
+      let sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<?xml-stylesheet type="text/xsl" href="/sitemap.xsl"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`;
       for (const entry of urlEntries.values()) {
-        sitemap += `\n  <url>\n    <loc>${entry.loc}</loc>`;
-        if (entry.lastmod) sitemap += `\n    <lastmod>${entry.lastmod}</lastmod>`;
+        sitemap += `\n  <url>\n    <loc>${escapeXml(entry.loc)}</loc>`;
+        if (entry.lastmod) sitemap += `\n    <lastmod>${escapeXml(entry.lastmod)}</lastmod>`;
         sitemap += `\n  </url>`;
       }
       sitemap += `\n</urlset>\n`;
 
-      res.header('Content-Type', 'application/xml; charset=UTF-8');
+      res.header("Content-Type", "application/xml; charset=UTF-8");
+      res.header("Cache-Control", "public, max-age=300");
       res.send(sitemap);
     } catch (err) {
       console.error("Sitemap generation error:", err);
@@ -956,10 +1052,16 @@ async function startServer() {
 
   // SECURITY & SEO PROTECTION: Middleware for gallery and admin routes
   app.use(async (req, res, next) => {
-    const path = req.path;
-    const isGallery = path.startsWith('/g/') || path.startsWith('/gallery/');
-    const isUUID = /^\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i.test(path);
-    const isAdmin = path.startsWith('/dashboard') || path.startsWith('/admin') || path.startsWith('/login');
+    const reqPath = req.path;
+    const isGallery = reqPath.startsWith("/g/") || reqPath.startsWith("/gallery/");
+    const isUUID =
+      /^\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i.test(
+        reqPath
+      );
+    const isAdmin =
+      reqPath.startsWith("/dashboard") ||
+      reqPath.startsWith("/admin") ||
+      reqPath.startsWith("/login");
 
     if (isGallery || isUUID || isAdmin) {
       res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
@@ -967,26 +1069,38 @@ async function startServer() {
     }
 
     if (isGallery || isUUID || isAdmin) {
-      // Do not intercept public routes
-      if (path === '/' || path.startsWith('/about') || path.startsWith('/faq') || path.startsWith('/blog') || path.startsWith('/assets') || path.startsWith('/api')) {
+      if (
+        reqPath === "/" ||
+        reqPath.startsWith("/about") ||
+        reqPath.startsWith("/faq") ||
+        reqPath.startsWith("/blog") ||
+        reqPath.startsWith("/assets") ||
+        reqPath.startsWith("/api")
+      ) {
         return next();
       }
 
       try {
         let html = await getBaseHtml(req);
-        const isDisplay = path.includes('/display');
+        const isDisplay = reqPath.includes("/display");
         const genericTitle = isAdmin
-          ? (path.startsWith('/login') ? "Photographer Portal | Mwabonje" : "Dashboard | Mwabonje")
-          : (isDisplay ? "Live Display | Mwabonje" : "Private Client Gallery | Mwabonje");
+          ? reqPath.startsWith("/login")
+            ? "Photographer Portal | Mwabonje"
+            : "Dashboard | Mwabonje"
+          : isDisplay
+          ? "Live Display | Mwabonje"
+          : "Private Client Gallery | Mwabonje";
         const genericDesc = isAdmin
           ? "Mwabonje Photographer Portal"
-          : (isDisplay ? "Live gallery display." : "Private client delivery gallery.");
-        
-        html = html.replace(/<title>.*?<\/title>/, `<title>${genericTitle}</title>`);
-        html = html.replace(/<link\s+[^>]*rel=["']canonical["'][^>]*>/gi, '');
-        html = html.replace(/<link\s+[^>]*href=["'][^"']*["']\s+rel=["']canonical["'][^>]*>/gi, '');
-        html = html.replace('</head>', `  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />\n  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />\n</head>`);
-        html = injectOGTags(html, genericTitle, genericDesc, "", "website");
+          : isDisplay
+          ? "Live gallery display."
+          : "Private client delivery gallery.";
+
+        html = injectManagedSeoTags(html, {
+          title: genericTitle,
+          description: genericDesc,
+          noindex: true,
+        });
 
         return res.send(html);
       } catch (err) {
@@ -998,24 +1112,37 @@ async function startServer() {
     next();
   });
 
-  app.get(["/about", "/faq", "/blog"], async (req, res, next) => {
+  app.get(["/", "/about", "/faq", "/blog"], async (req, res, next) => {
     try {
       let html = await getBaseHtml(req);
-      const cleanPath = req.path.replace(/\/+$/, '');
-      const canonicalUrl = `https://mwabonje.co.ke${cleanPath}`;
+      const cleanPath = req.path === "/" ? "/" : req.path.replace(/\/+$/, "");
 
-      if (cleanPath === '/about') {
-        const title = "About Mwabonje — Portrait & Lifestyle Photographer in Malindi, Kenya";
-        const desc = "Meet Mwabonje, an East African visual storyteller and lifestyle photographer based in Malindi, Kilifi County — capturing documentary portraits, coastal weddings, and architectural narratives across Watamu, Malindi, and Lamu.";
-        html = injectOGTags(html, title, desc, "https://mwabonje.co.ke/og-image.jpg", "profile", canonicalUrl);
-      } else if (cleanPath === '/faq') {
-        const title = "Photography FAQs & Investment Guide | Mwabonje Malindi, Kenya";
-        const desc = "Find answers to frequently asked questions about booking wedding photography, portraits, hospitality shoots, payment schedules, and photo delivery with Mwabonje in Malindi, Watamu, and Lamu.";
-        html = injectOGTags(html, title, desc, "https://mwabonje.co.ke/og-image.jpg", "website", canonicalUrl);
-      } else if (cleanPath === '/blog') {
-        const title = "Journal & Stories | Mwabonje Photography — Malindi, Kenya";
-        const desc = "Stories, wedding photography highlights, behind-the-scenes journals, and coastal visual narratives from Mwabonje Photography across Malindi, Watamu, and Lamu.";
-        html = injectOGTags(html, title, desc, "https://mwabonje.co.ke/og-image.jpg", "website", canonicalUrl);
+      if (cleanPath === "/") {
+        html = injectManagedSeoTags(html, {
+          ...STATIC_PAGE_SEO.home,
+          canonicalUrl: STATIC_PAGE_SEO.home.url,
+          imageWidth: "1200",
+          imageHeight: "630",
+        });
+      } else if (cleanPath === "/about") {
+        html = injectManagedSeoTags(html, {
+          ...STATIC_PAGE_SEO.about,
+          canonicalUrl: STATIC_PAGE_SEO.about.url,
+          imageWidth: "1200",
+          imageHeight: "630",
+        });
+      } else if (cleanPath === "/faq") {
+        html = injectManagedSeoTags(html, {
+          ...STATIC_PAGE_SEO.faq,
+          canonicalUrl: STATIC_PAGE_SEO.faq.url,
+        });
+      } else if (cleanPath === "/blog") {
+        html = injectManagedSeoTags(html, {
+          ...STATIC_PAGE_SEO.blog,
+          canonicalUrl: STATIC_PAGE_SEO.blog.url,
+          imageWidth: "1200",
+          imageHeight: "630",
+        });
       }
       res.send(html);
     } catch (err) {
@@ -1027,30 +1154,63 @@ async function startServer() {
   app.get("/blog/:slug", async (req, res, next) => {
     try {
       const { slug } = req.params;
-      const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://bdaqtpyzqutelkdgcoex.supabase.co";
-      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
-      
+      const publicSupabaseUrl =
+        process.env.VITE_SUPABASE_URL || "https://bdaqtpyzqutelkdgcoex.supabase.co";
+      const publicSupabaseKey =
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
+
       let html = await getBaseHtml(req);
 
-      if (supabaseUrl && supabaseKey) {
-        const response = await fetch(`${supabaseUrl}/rest/v1/blogs?slug=eq.${slug}&select=title,excerpt,cover_image&limit=1`, {
-          headers: {
-            "apikey": supabaseKey,
-            "Authorization": `Bearer ${supabaseKey}`
+      if (publicSupabaseUrl && publicSupabaseKey) {
+        const response = await fetch(
+          `${publicSupabaseUrl}/rest/v1/blogs?slug=eq.${encodeURIComponent(
+            slug
+          )}&select=slug,title,excerpt,seo_title,seo_description,cover_image,status,date&limit=1`,
+          {
+            headers: {
+              apikey: publicSupabaseKey,
+              Authorization: `Bearer ${publicSupabaseKey}`,
+            },
           }
-        });
-        
+        );
+
+        let handled = false;
         if (response.ok) {
           const posts = await response.json();
-          if (posts && posts.length > 0) {
+          if (Array.isArray(posts) && posts.length > 0) {
             const post = posts[0];
-            const title = `${post.title} | Mwabonje`;
-            const description = post.excerpt || "";
-            const image = post.cover_image || "https://mwabonje.co.ke/og-image.jpg";
-            const canonicalUrl = `https://mwabonje.co.ke/blog/${slug}`;
-            
-            html = injectOGTags(html, title, description, image, "article", canonicalUrl);
+            if (isBlogPostPubliclyIndexable(post)) {
+              const seo = resolveBlogSeo(post);
+              html = injectManagedSeoTags(html, {
+                title: seo.title,
+                description: seo.description,
+                canonicalUrl: seo.canonicalUrl,
+                image: seo.image,
+                imageAlt: seo.imageAlt,
+                type: "article",
+              });
+              handled = true;
+            } else {
+              res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+              res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
+              html = injectManagedSeoTags(html, {
+                title: "Post Not Found | Mwabonje",
+                description: "Post not found",
+                noindex: true,
+              });
+              handled = true;
+            }
           }
+        }
+        if (!handled) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+          res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
+          html = injectManagedSeoTags(html, {
+            title: "Post Not Found | Mwabonje",
+            description: "Post not found",
+            noindex: true,
+          });
         }
       }
       res.send(html);

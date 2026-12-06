@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Helmet } from 'react-helmet-async';
 import { Link, useSearchParams } from 'react-router-dom';
 import { calculateReadingTime, parseCategories } from '../utils/blogData';
 import { BlogPost } from '../types';
 import { supabase } from '../services/supabase';
 import { ArrowLeft, ArrowRight, BookOpen, Loader2 } from 'lucide-react';
 import { PublicHeader } from '../components/PublicHeader';
+import { SEO } from '../components/SEO';
+import { CANONICAL_ORIGIN, STATIC_PAGE_SEO, resolveAbsoluteUrl } from '../utils/seo';
 
 
 
@@ -44,9 +45,9 @@ export const Blog: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchParams, setSearchParams] = useSearchParams();
-  const pageTitle = "Journal & Stories | Mwabonje Photography — Malindi & Kenyan Coast";
-  const pageDescription = "Explore photography guides, coastal location stories, wedding tips, and documentary visual storytelling from Malindi, Watamu, and Lamu by Mwabonje Photography.";
-  const pageUrl = "https://mwabonje.co.ke/blog";
+  const pageTitle = STATIC_PAGE_SEO.blog.title;
+  const pageDescription = STATIC_PAGE_SEO.blog.description;
+  const pageUrl = STATIC_PAGE_SEO.blog.url;
   const pageSize = 6;
 
   const availableCategories = useMemo(() => {
@@ -110,60 +111,53 @@ export const Blog: React.FC = () => {
     </Link>
   );
 
+  const blogSchema = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: `${CANONICAL_ORIGIN}/` },
+          { "@type": "ListItem", position: 2, name: "Journal", item: `${CANONICAL_ORIGIN}/blog` }
+        ]
+      },
+      {
+        "@type": "Blog",
+        name: "Mwabonje Photography Journal",
+        description: pageDescription,
+        url: pageUrl,
+        publisher: {
+          "@type": "Organization",
+          name: "Mwabonje Photography",
+          logo: { "@type": "ImageObject", url: STATIC_PAGE_SEO.blog.image }
+        },
+        blogPost: posts.map(post => ({
+          "@type": "BlogPosting",
+          headline: post.seo_title || post.title,
+          description: post.seo_description || post.excerpt,
+          image: resolveAbsoluteUrl(post.cover_image, STATIC_PAGE_SEO.blog.image),
+          datePublished: post.date,
+          author: { "@type": "Person", name: post.author || "Mwabonje" },
+          url: `${CANONICAL_ORIGIN}/blog/${encodeURIComponent(post.slug)}`
+        }))
+      }
+    ]
+  };
+
   return (
     <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0f172b] text-[#050505] dark:text-slate-100 font-sans transition-colors duration-300">
-      <Helmet>
-        <title>{pageTitle}</title>
-        <meta name="description" content={pageDescription} />
-        <meta name="keywords" content="Mwabonje blog, photography in Malindi, wedding photography Watamu, Lamu visual storytelling, Kenyan coast photography" />
-        <link rel="canonical" href={pageUrl} />
-        <meta property="og:title" content={pageTitle} />
-        <meta property="og:description" content={pageDescription} />
-        <meta property="og:type" content="website" />
-        <meta property="og:url" content={pageUrl} />
-        <meta property="og:image" content={posts.length > 0 && posts[0].cover_image ? posts[0].cover_image : "https://mwabonje.co.ke/og-image.jpg"} />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:url" content={pageUrl} />
-        <meta name="twitter:title" content={pageTitle} />
-        <meta name="twitter:description" content={pageDescription} />
-        <meta name="twitter:image" content={posts.length > 0 && posts[0].cover_image ? posts[0].cover_image : "https://mwabonje.co.ke/og-image.jpg"} />
-        <script type="application/ld+json">
-          {JSON.stringify({
-            "@context": "https://schema.org",
-            "@graph": [
-              {
-                "@type": "BreadcrumbList",
-                itemListElement: [
-                  { "@type": "ListItem", position: 1, name: "Home", item: "https://mwabonje.co.ke/" },
-                  { "@type": "ListItem", position: 2, name: "Journal", item: "https://mwabonje.co.ke/blog" }
-                ]
-              },
-              {
-                "@type": "Blog",
-                name: "Mwabonje Photography Journal",
-                description: pageDescription,
-                url: pageUrl,
-                publisher: {
-                  "@type": "Organization",
-                  name: "Mwabonje",
-                  logo: { "@type": "ImageObject", url: "https://mwabonje.co.ke/og-image.jpg" }
-                },
-                blogPost: posts.map(post => ({
-                  "@type": "BlogPosting",
-                  headline: post.seo_title || post.title,
-                  description: post.seo_description || post.excerpt,
-                  image: post.cover_image,
-                  datePublished: post.date,
-                  author: { "@type": "Person", name: post.author },
-                  url: `https://mwabonje.co.ke/blog/${post.slug}`
-                }))
-              }
-            ]
-          })}
-        </script>
-      </Helmet>
+      <SEO
+        title={pageTitle}
+        description={pageDescription}
+        url={pageUrl}
+        type={STATIC_PAGE_SEO.blog.type}
+        image={posts.length > 0 && posts[0].cover_image ? posts[0].cover_image : STATIC_PAGE_SEO.blog.image}
+        imageAlt={STATIC_PAGE_SEO.blog.imageAlt}
+        imageWidth={1200}
+        imageHeight={630}
+        keywords="Mwabonje blog, photography in Malindi, wedding photography Watamu, Lamu visual storytelling, Kenyan coast photography"
+        structuredData={blogSchema}
+      />
 
       <PublicHeader />
 

@@ -8,6 +8,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { SEO } from '../components/SEO';
 import { BlogSocialShare } from '../components/BlogSocialShare';
 import { BlogContentWithPinterest } from '../components/BlogContentWithPinterest';
+import { CANONICAL_ORIGIN, DEFAULT_OG_IMAGE, resolveBlogSeo } from '../utils/seo';
 
 interface TocItem {
   id: string;
@@ -169,34 +170,33 @@ export const BlogPost: React.FC = () => {
   };
 
   const categories = useMemo(() => post ? parseCategories(post.category) : [], [post]);
-  const pageUrl = post ? `https://mwabonje.co.ke/blog/${post.slug}` : 'https://mwabonje.co.ke/blog';
-  const pageTitle = post
-    ? (post.seo_title ? `${post.seo_title} | Mwabonje` : `${post.title} | Mwabonje Photography`)
-    : 'Post Not Found | Mwabonje';
-  const seoDescription = post?.seo_description || post?.excerpt || '';
+  const blogSeo = post ? resolveBlogSeo(post) : null;
+  const pageUrl = blogSeo ? blogSeo.canonicalUrl : `${CANONICAL_ORIGIN}/blog`;
+  const pageTitle = blogSeo ? blogSeo.title : 'Post Not Found | Mwabonje';
+  const seoDescription = blogSeo ? blogSeo.description : '';
 
-  const articleSchema = post ? {
+  const articleSchema = post && blogSeo ? {
     '@context': 'https://schema.org',
     '@graph': [
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://mwabonje.co.ke/' },
-          { '@type': 'ListItem', position: 2, name: 'Journal', item: 'https://mwabonje.co.ke/blog' },
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${CANONICAL_ORIGIN}/` },
+          { '@type': 'ListItem', position: 2, name: 'Journal', item: `${CANONICAL_ORIGIN}/blog` },
           { '@type': 'ListItem', position: 3, name: post.title, item: pageUrl }
         ]
       },
       {
         '@type': 'BlogPosting',
-        headline: post.seo_title || post.title,
+        headline: blogSeo.rawHeadline,
         description: seoDescription,
-        image: post.cover_image ? [post.cover_image] : ['https://mwabonje.co.ke/og-image.jpg'],
+        image: [blogSeo.image],
         datePublished: post.date,
-        author: { '@type': 'Person', name: post.author || 'Mwabonje', url: 'https://mwabonje.co.ke' },
+        author: { '@type': 'Person', name: post.author || 'Mwabonje', url: CANONICAL_ORIGIN },
         publisher: {
           '@type': 'Organization',
-          name: 'Mwabonje',
-          logo: { '@type': 'ImageObject', url: 'https://mwabonje.co.ke/og-image.jpg' }
+          name: 'Mwabonje Photography',
+          logo: { '@type': 'ImageObject', url: DEFAULT_OG_IMAGE }
         },
         mainEntityOfPage: { '@type': 'WebPage', '@id': pageUrl }
       }
@@ -210,7 +210,7 @@ export const BlogPost: React.FC = () => {
   if (!post) {
     return (
       <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0f172b] flex flex-col items-center justify-center p-8">
-        <SEO title={pageTitle} description="Post not found" noindex={true} url="https://mwabonje.co.ke/blog" />
+        <SEO title={pageTitle} description="Post not found" noindex={true} url={`${CANONICAL_ORIGIN}/blog`} />
         <h1 className="font-editorial text-4xl mb-5 text-[#050505] dark:text-[#faf8f5]">Story not found</h1>
         <button onClick={() => navigate('/blog')} className="text-sm text-[#0f172b] border-b border-[#0f172b] pb-1">Return to Journal</button>
       </div>
@@ -222,7 +222,10 @@ export const BlogPost: React.FC = () => {
       <SEO
         title={pageTitle}
         description={seoDescription}
-        image={post.cover_image || 'https://mwabonje.co.ke/og-image.jpg'}
+        image={blogSeo?.image || DEFAULT_OG_IMAGE}
+        imageAlt={blogSeo?.imageAlt || pageTitle}
+        imageWidth={1200}
+        imageHeight={630}
         url={pageUrl}
         type="article"
         keywords={post.tags?.join(', ')}

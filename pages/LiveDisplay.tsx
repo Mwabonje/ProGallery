@@ -6,7 +6,7 @@ import { getOptimizedImageUrl } from '../utils/formatters';
 import { generateSlug } from '../utils/slug';
 import QRCode from 'react-qr-code';
 import { Loader2, Camera } from 'lucide-react';
-import { Helmet } from 'react-helmet-async';
+import { ManagedHelmet } from '../components/SEO';
 
 export const LiveDisplay: React.FC = () => {
     const { galleryId } = useParams<{ galleryId: string }>();
@@ -74,11 +74,11 @@ export const LiveDisplay: React.FC = () => {
     if (loading) {
         return (
             <div className="min-h-screen bg-stone-900 flex items-center justify-center">
-                <Helmet>
-                    <title>Live Display | Mwabonje</title>
-                    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-                    <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-                </Helmet>
+                <ManagedHelmet>
+                    <title data-rh="true">Live Display | Mwabonje</title>
+                    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+                    <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+                </ManagedHelmet>
                 <Loader2 className="w-8 h-8 text-[#ea3c24] animate-spin" />
             </div>
         );
@@ -87,11 +87,11 @@ export const LiveDisplay: React.FC = () => {
     if (!gallery || !gallery.link_enabled) {
         return (
             <div className="min-h-screen bg-stone-900 text-white flex items-center justify-center p-4 text-center">
-                <Helmet>
-                    <title>Live Display | Mwabonje</title>
-                    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-                    <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-                </Helmet>
+                <ManagedHelmet>
+                    <title data-rh="true">Live Display | Mwabonje</title>
+                    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+                    <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+                </ManagedHelmet>
                 Gallery not found or unavailable.
             </div>
         );
@@ -101,11 +101,11 @@ export const LiveDisplay: React.FC = () => {
 
     return (
         <div className="fixed inset-0 bg-stone-900 overflow-y-auto overflow-x-hidden p-0 md:p-6 lg:p-8 font-sans z-50">
-            <Helmet>
-                <title>Live Display | Mwabonje</title>
-                <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-                <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-            </Helmet>
+            <ManagedHelmet>
+                <title data-rh="true">Live Display | Mwabonje</title>
+                <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+                <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+            </ManagedHelmet>
             {/* The Outer Frame */}
             <div className="relative w-full min-h-[100dvh] md:min-h-0 md:h-full max-w-7xl mx-auto md:border-2 md:border-white/90 md:rounded-[3.5rem] overflow-hidden flex flex-col shadow-2xl bg-black">
                 

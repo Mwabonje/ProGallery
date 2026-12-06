@@ -106,7 +106,7 @@ export const handler: Handler = async (event) => {
       }
     }
 
-    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`;
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<?xml-stylesheet type="text/xsl" href="/sitemap.xsl"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`;
 
     for (const entry of urlEntries.values()) {
       xml += `\n  <url>\n    <loc>${escapeXml(entry.loc)}</loc>`;
@@ -122,7 +122,7 @@ export const handler: Handler = async (event) => {
       statusCode: 200,
       headers: {
         "Content-Type": "application/xml; charset=UTF-8",
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "public, max-age=300, s-maxage=900",
       },
       body: xml,
     };

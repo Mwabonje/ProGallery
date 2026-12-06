@@ -20,7 +20,7 @@ import { PagesAdmin } from "./PagesAdmin";
 import { WhatsAppDeliveryShareModal } from '../components/WhatsAppDeliveryShareModal';
 import { BlogAnalytics } from "../components/BlogAnalytics";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Helmet } from 'react-helmet-async';
+import { ManagedHelmet } from '../components/SEO';
 
 export interface DeliveryFileItem {
   id: string;
@@ -2439,22 +2439,22 @@ export const Dashboard: React.FC = () => {
 
   if (loading) return (
     <div className="flex justify-center items-center h-full text-slate-400 dark:text-slate-500 bg-[#F9F9F9] dark:bg-[#0b0f17]">
-      <Helmet>
-        <title>Dashboard | Mwabonje</title>
-        <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-        <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-      </Helmet>
+      <ManagedHelmet>
+        <title data-rh="true">Dashboard | Mwabonje</title>
+        <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+        <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+      </ManagedHelmet>
       <Loader2 className="animate-spin mr-2" /> Loading dashboard...
     </div>
   );
 
   return (
     <div className="h-screen w-full flex bg-[#F9F9F9] dark:bg-[#0b0f17] text-slate-800 dark:text-slate-100 font-sans overflow-hidden transition-colors duration-300">
-      <Helmet>
-        <title>Dashboard | Mwabonje</title>
-        <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-        <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-      </Helmet>
+      <ManagedHelmet>
+        <title data-rh="true">Dashboard | Mwabonje</title>
+        <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+        <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
+      </ManagedHelmet>
       {/* Dynamic old styles for components that still need them */}
       <style>{`
         .admin-theme { --sand:#F2EDE2; --surface:#FFFFFF; --ink:#1C1B18; --ink-soft:#4A473E; --line:#DED6C2; --line-soft:#E9E3D4; --muted:#8E8571; --indigo:#242C4C; --indigo-soft:#3B4676; --indigo-tint:#E7E9F1; --ochre:#B9822A; --ochre-tint:#F4E7CD; --rose:#A23B45; --green:#3F6B4A; }

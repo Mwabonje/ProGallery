@@ -14,6 +14,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { PublicHeader } from '../components/PublicHeader';
 import { SEO } from '../components/SEO';
 import { FAQItem } from '../types';
+import { STATIC_PAGE_SEO, formatBrandTitle } from '../utils/seo';
 import { 
   DEFAULT_FAQ_DATA, 
   FAQ_CATEGORY_OPTIONS,
@@ -185,20 +186,26 @@ export const FAQ: React.FC = () => {
   };
 
   const seoTitle = headerTitle && !headerTitle.toLowerCase().includes('inquiries')
-    ? `${headerTitle} | Mwabonje Photography — Malindi & Kenyan Coast`
-    : "Frequently Asked Questions | Mwabonje Photography — Malindi & Watamu";
+    ? formatBrandTitle(
+        headerTitle,
+        STATIC_PAGE_SEO.faq.title,
+        'Mwabonje Photography — Malindi & Kenyan Coast'
+      )
+    : 'Frequently Asked Questions | Mwabonje Photography — Malindi & Watamu';
 
   const seoDescription = headerSubtitle && headerSubtitle.length > 50
     ? headerSubtitle
-    : "Find answers to frequently asked questions about booking wedding photography, portraits, hospitality shoots, payment schedules, and photo delivery with Mwabonje in Malindi, Watamu, and Lamu.";
+    : STATIC_PAGE_SEO.faq.description;
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 selection:bg-slate-900 selection:text-white">
       <SEO 
         title={seoTitle}
         description={seoDescription}
-        url="https://mwabonje.co.ke/faq"
+        url={STATIC_PAGE_SEO.faq.url}
         type="website"
+        image={STATIC_PAGE_SEO.faq.image}
+        imageAlt={STATIC_PAGE_SEO.faq.imageAlt}
         structuredData={faqSchema}
       />
 
