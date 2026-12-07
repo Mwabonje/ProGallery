@@ -118,26 +118,26 @@ export const DEFAULT_SERVICES_SECTION: ServicesSectionConfig = {
     {
       id: "srv-1",
       number: "01",
-      title: "Wedding Photographer in Malindi & Watamu",
-      description: "Documenting barefoot beach ceremonies, sunset vows, and intimate coastal celebrations with natural documentary light, quiet elegance, and authentic emotion.",
-      linkText: "Wedding Guides",
-      linkUrl: "/blog"
+      title: "Portrait & Lifestyle Photography in Malindi",
+      description: "Personal branding, creative editorial portraits and documentary sessions inspired by the landscapes, people and everyday life of Kenya's coast.",
+      linkText: "Explore Portrait Work",
+      linkUrl: "/?category=PORTRAITS#work"
     },
     {
       id: "srv-2",
       number: "02",
       title: "Hospitality & Architectural Photography",
-      description: "Editorial visual narratives for boutique hotels, private oceanfront villas, and design retreats along the Kenyan coast, highlighting light, texture, and living spaces.",
-      linkText: "About the Studio",
-      linkUrl: "/about"
+      description: "Editorial photography for boutique hotels, luxury villas and architectural spaces, capturing atmosphere, design details and the character of each destination.",
+      linkText: "Explore Hospitality Work",
+      linkUrl: "/?category=AIRBNB#work"
     },
     {
       id: "srv-3",
       number: "03",
-      title: "Portrait & Lifestyle Photography in Malindi",
-      description: "Personal branding, creative editorial portraits, and documentary sessions set against the coral shores of Watamu, golden dunes, and historic Lamu Island.",
-      linkText: "Session FAQ",
-      linkUrl: "/faq"
+      title: "Wedding Photography in Malindi & Watamu",
+      description: "Documenting intimate beach ceremonies, destination weddings and coastal celebrations through natural, timeless photography.",
+      linkText: "Explore Wedding Stories",
+      linkUrl: "/?category=WEDDING#work"
     }
   ],
   showCta: true,
@@ -146,4 +146,52 @@ export const DEFAULT_SERVICES_SECTION: ServicesSectionConfig = {
   ctaButtonText: "Enquire About a Session",
   ctaButtonLink: ""
 };
+
+const LEGACY_DEFAULT_SERVICES: Array<{ title: string; linkText: string; linkUrl: string }> = [
+  {
+    title: "Wedding Photographer in Malindi & Watamu",
+    linkText: "Wedding Guides",
+    linkUrl: "/blog"
+  },
+  {
+    title: "Hospitality & Architectural Photography",
+    linkText: "About the Studio",
+    linkUrl: "/about"
+  },
+  {
+    title: "Portrait & Lifestyle Photography in Malindi",
+    linkText: "Session FAQ",
+    linkUrl: "/faq"
+  }
+];
+
+export const isLegacyDefaultServices = (services?: ServiceOfferingItem[] | null): boolean => {
+  if (!Array.isArray(services) || services.length !== LEGACY_DEFAULT_SERVICES.length) {
+    return false;
+  }
+  return services.every((item, idx) => {
+    const legacy = LEGACY_DEFAULT_SERVICES[idx];
+    return (
+      item?.title === legacy.title &&
+      item?.linkText === legacy.linkText &&
+      item?.linkUrl === legacy.linkUrl
+    );
+  });
+};
+
+export const resolveServicesSectionConfig = (
+  raw?: Partial<ServicesSectionConfig> | null
+): ServicesSectionConfig => {
+  const hasCustomServices =
+    Array.isArray(raw?.services) &&
+    raw.services.length > 0 &&
+    !isLegacyDefaultServices(raw.services);
+
+  return {
+    ...DEFAULT_SERVICES_SECTION,
+    ...(raw || {}),
+    services: hasCustomServices ? raw!.services! : DEFAULT_SERVICES_SECTION.services
+  };
+};
+
 

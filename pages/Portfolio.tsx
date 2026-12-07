@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { supabase } from '../services/supabase';
-import { Gallery, DEFAULT_SERVICES_SECTION, ServicesSectionConfig } from '../types';
+import { Gallery, DEFAULT_SERVICES_SECTION, ServicesSectionConfig, resolveServicesSectionConfig } from '../types';
 import { getOptimizedImageUrl, getResponsiveImageSrcSet, rewriteUrlToR2, getCleanGalleryTitle, getCleanGalleryLocation, getParentGalleryId } from '../utils/formatters';
 import { generateSlug } from '../utils/slug';
 import { ChevronDown, Menu, X, ArrowUpRight, ArrowRight, Play, MapPin } from 'lucide-react';
@@ -131,6 +131,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
       return true;
     }
   });
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const hasRestoredScroll = useRef(false);
   const [heroImageUrl, setHeroImageUrl] = useState<string | null>(() => {
@@ -447,6 +448,16 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
     };
   }, [galleries, loading, selectedCategory]);
 
+  useEffect(() => {
+    if (!location.hash) return;
+    const targetId = location.hash.slice(1);
+    if (!targetId) return;
+    const rafId = requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [location.hash, location.search]);
+
   const handleCategorySelect = (cat: string) => {
     const nextParams = new URLSearchParams(searchParams);
     if (cat === 'ALL') {
@@ -732,17 +743,18 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
 
       {/* Services & Coastal Storytelling Overview Section */}
       {(() => {
-        const servicesConfig: ServicesSectionConfig = {
-          ...DEFAULT_SERVICES_SECTION,
-          ...(settings.servicesSection || {}),
-          services: (settings.servicesSection?.services && Array.isArray(settings.servicesSection.services) && settings.servicesSection.services.length > 0)
-            ? settings.servicesSection.services
-            : DEFAULT_SERVICES_SECTION.services
-        };
+        const servicesConfig: ServicesSectionConfig = resolveServicesSectionConfig(settings.servicesSection);
 
         if (servicesConfig.showSection === false) {
           return null;
         }
+
+        const ctaHref = (servicesConfig.ctaButtonLink || settings.contactLink || '').trim();
+        const isCtaInternal = ctaHref.startsWith('/') && !ctaHref.startsWith('//');
+        const isCtaExternalHttp = /^https?:\/\//i.test(ctaHref);
+        const ctaButtonLabel = servicesConfig.ctaButtonText || "Enquire About a Session";
+        const ctaButtonClassName =
+          "w-full sm:w-auto max-w-full shrink-0 inline-flex items-center justify-center px-6 sm:px-8 py-3.5 bg-white text-slate-950 rounded-full text-xs font-semibold tracking-widest uppercase text-center hover:bg-slate-100 transition-all shadow-md active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900";
 
         return (
           <section className="py-20 md:py-28 px-6 md:px-12 bg-white/70 dark:bg-slate-900/60 border-t border-slate-200/60 dark:border-slate-800 transition-colors">
@@ -766,6 +778,11 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10">
                 {servicesConfig.services.map((service, index) => {
                   const isInternal = service.linkUrl?.startsWith('/') && !service.linkUrl?.startsWith('//');
+                  const hashIdx = isInternal ? service.linkUrl.indexOf('#') : -1;
+                  const targetHashId = hashIdx !== -1 ? service.linkUrl.slice(hashIdx + 1) : '';
+                  const cardLinkClassName =
+                    "text-xs uppercase tracking-wider font-semibold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors inline-flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/75 dark:focus-visible:ring-amber-300/80 focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF8F5] dark:focus-visible:ring-offset-[#151c28]";
+
                   return (
                     <div 
                       key={service.id || index}
@@ -786,19 +803,31 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
                         <div className="pt-4 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
                           {isInternal ? (
                             <Link 
-                              to={service.linkUrl} 
-                              className="text-xs uppercase tracking-wider font-semibold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors inline-flex items-center gap-1.5"
+                              to={service.linkUrl}
+                              aria-label={`${service.linkText} — ${service.title}`}
+                              onClick={() => {
+                                if (targetHashId) {
+                                  hasRestoredScroll.current = true;
+                                  requestAnimationFrame(() => {
+                                    document.getElementById(targetHashId)?.scrollIntoView({ behavior: 'smooth' });
+                                  });
+                                }
+                              }}
+                              className={cardLinkClassName}
                             >
-                              {service.linkText} <ArrowUpRight className="w-3.5 h-3.5" />
+                              <span>{service.linkText}</span>
+                              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             </Link>
                           ) : (
                             <a 
                               href={service.linkUrl} 
                               target="_blank" 
-                              rel="noopener noreferrer" 
-                              className="text-xs uppercase tracking-wider font-semibold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors inline-flex items-center gap-1.5"
+                              rel="noopener noreferrer"
+                              aria-label={`${service.linkText} — ${service.title}`}
+                              className={cardLinkClassName}
                             >
-                              {service.linkText} <ArrowUpRight className="w-3.5 h-3.5" />
+                              <span>{service.linkText}</span>
+                              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             </a>
                           )}
                         </div>
@@ -810,29 +839,56 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
 
               {/* Connected Internal Exploration & Call to Action */}
               {servicesConfig.showCta !== false && (
-                <div className="mt-16 p-8 md:p-10 rounded-2xl bg-slate-900 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
-                  <div className="text-center md:text-left">
+                <div className="mt-16 p-6 sm:p-8 md:p-10 rounded-2xl bg-slate-900 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
+                  <div className="text-center md:text-left min-w-0">
                     <h3 className="font-serif text-2xl md:text-3xl font-normal mb-2 text-white">
                       {servicesConfig.ctaTitle}
                     </h3>
                     <p className="text-slate-300 text-sm font-light max-w-xl">
                       {servicesConfig.ctaSubtitle === "Read our client FAQ, learn about our creative vision, or explore coastal guides in our Journal." ? (
                         <>
-                          Read our client <Link to="/faq" className="underline underline-offset-4 hover:text-white">FAQ</Link>, learn about <Link to="/about" className="underline underline-offset-4 hover:text-white">our creative vision</Link>, or explore coastal guides in our <Link to="/blog" className="underline underline-offset-4 hover:text-white">Journal</Link>.
+                          Read our client{' '}
+                          <Link
+                            to="/faq"
+                            className="underline underline-offset-4 hover:text-white rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                          >
+                            FAQ
+                          </Link>
+                          , learn about{' '}
+                          <Link
+                            to="/about"
+                            className="underline underline-offset-4 hover:text-white rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                          >
+                            our creative vision
+                          </Link>
+                          , or explore coastal guides in our{' '}
+                          <Link
+                            to="/blog"
+                            className="underline underline-offset-4 hover:text-white rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                          >
+                            Journal
+                          </Link>
+                          .
                         </>
                       ) : (
                         servicesConfig.ctaSubtitle
                       )}
                     </p>
                   </div>
-                  <a 
-                    href={servicesConfig.ctaButtonLink || settings.contactLink} 
-                    target={servicesConfig.ctaButtonLink?.startsWith('/') ? '_self' : '_blank'} 
-                    rel="noopener noreferrer"
-                    className="shrink-0 inline-flex items-center justify-center px-8 py-3.5 bg-white text-slate-950 rounded-full text-xs font-semibold tracking-widest uppercase hover:bg-slate-100 transition-all shadow-md active:scale-95"
-                  >
-                    {servicesConfig.ctaButtonText || "Enquire About a Session"}
-                  </a>
+                  {isCtaInternal ? (
+                    <Link to={ctaHref} className={ctaButtonClassName}>
+                      {ctaButtonLabel}
+                    </Link>
+                  ) : (
+                    <a
+                      href={ctaHref}
+                      target={isCtaExternalHttp ? '_blank' : undefined}
+                      rel={isCtaExternalHttp ? 'noopener noreferrer' : undefined}
+                      className={ctaButtonClassName}
+                    >
+                      {ctaButtonLabel}
+                    </a>
+                  )}
                 </div>
               )}
             </div>

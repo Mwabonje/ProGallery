@@ -18,7 +18,7 @@ import {
   Layers
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ServiceOfferingItem, ServicesSectionConfig, DEFAULT_SERVICES_SECTION } from '../types';
+import { ServiceOfferingItem, ServicesSectionConfig, DEFAULT_SERVICES_SECTION, resolveServicesSectionConfig } from '../types';
 
 interface ServicesSettingsManagerProps {
   userId: string;
@@ -59,13 +59,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
               const parsed = JSON.parse(gal.title);
               setFullSettings(parsed);
               if (parsed.servicesSection) {
-                setConfig({
-                  ...DEFAULT_SERVICES_SECTION,
-                  ...parsed.servicesSection,
-                  services: Array.isArray(parsed.servicesSection.services) && parsed.servicesSection.services.length > 0
-                    ? parsed.servicesSection.services
-                    : DEFAULT_SERVICES_SECTION.services
-                });
+                setConfig(resolveServicesSectionConfig(parsed.servicesSection));
               } else {
                 setConfig(DEFAULT_SERVICES_SECTION);
               }
@@ -440,7 +434,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                       type="text"
                       value={item.title}
                       onChange={(e) => handleUpdateService(index, 'title', e.target.value)}
-                      placeholder="Wedding Photographer in Malindi & Watamu"
+                      placeholder="Portrait & Lifestyle Photography in Malindi"
                       className="w-full px-3 py-1.5 border border-slate-200 dark:border-slate-700 dark:bg-slate-800/80 rounded-lg text-sm font-serif text-slate-900 dark:text-white focus:outline-none focus:border-slate-400"
                     />
                   </div>
@@ -454,7 +448,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                     value={item.description}
                     onChange={(e) => handleUpdateService(index, 'description', e.target.value)}
                     rows={2}
-                    placeholder="Documenting barefoot beach ceremonies, sunset vows..."
+                    placeholder="Personal branding, creative editorial portraits and documentary sessions..."
                     className="w-full px-3 py-1.5 border border-slate-200 dark:border-slate-700 dark:bg-slate-800/80 rounded-lg text-xs leading-relaxed text-slate-800 dark:text-slate-200 focus:outline-none focus:border-slate-400"
                   />
                 </div>
@@ -468,7 +462,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                       type="text"
                       value={item.linkText}
                       onChange={(e) => handleUpdateService(index, 'linkText', e.target.value)}
-                      placeholder="Wedding Guides"
+                      placeholder="Explore Portrait Work"
                       className="w-full px-3 py-1.5 border border-slate-200 dark:border-slate-700 dark:bg-slate-800/80 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:border-slate-400"
                     />
                   </div>
@@ -481,7 +475,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                       type="text"
                       value={item.linkUrl}
                       onChange={(e) => handleUpdateService(index, 'linkUrl', e.target.value)}
-                      placeholder="/blog or /about or /faq or https://..."
+                      placeholder="/?category=PORTRAITS#work or /blog or https://..."
                       className="w-full px-3 py-1.5 border border-slate-200 dark:border-slate-700 dark:bg-slate-800/80 rounded-lg text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-slate-400"
                     />
                   </div>
