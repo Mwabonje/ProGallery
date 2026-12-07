@@ -4,6 +4,7 @@ import {
   DEFAULT_OG_IMAGE,
   normalizeCanonicalUrl,
   resolveAbsoluteUrl,
+  safeJsonLdStringify,
 } from '../utils/seo';
 
 const SINGLETON_META_NAMES = new Set([
@@ -219,7 +220,7 @@ export const SEO: React.FC<SEOProps> = ({
       )}
       {!noindex && (
         <script type="application/ld+json" data-rh="true">
-          {JSON.stringify(finalStructuredData)}
+          {safeJsonLdStringify(finalStructuredData)}
         </script>
       )}
     </ManagedHelmet>

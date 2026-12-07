@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { calculateReadingTime, parseCategories } from '../utils/blogData';
 import { BlogPost as BlogPostType } from '../types';
@@ -8,7 +8,14 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { SEO } from '../components/SEO';
 import { BlogSocialShare } from '../components/BlogSocialShare';
 import { BlogContentWithPinterest } from '../components/BlogContentWithPinterest';
-import { CANONICAL_ORIGIN, DEFAULT_OG_IMAGE, resolveBlogSeo } from '../utils/seo';
+import {
+  buildBlogStructuredData,
+  CANONICAL_ORIGIN,
+  DEFAULT_OG_IMAGE,
+  formatArticleDateUtc,
+  isBlogPostPubliclyIndexable,
+  resolveBlogSeo,
+} from '../utils/seo';
 
 interface TocItem {
   id: string;
@@ -16,15 +23,42 @@ interface TocItem {
   level: number;
 }
 
-const formatArticleDate = (date: string) =>
-  new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const formatArticleDate = (date: string) => formatArticleDateUtc(date);
+
+const readInitialBlogPost = (expectedSlug?: string): BlogPostType | null => {
+  if (typeof document === 'undefined' || !expectedSlug) return null;
+  const el = document.getElementById('__INITIAL_BLOG_DATA__');
+  if (!el || !el.textContent) return null;
+  try {
+    const parsed = JSON.parse(el.textContent);
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.slug !== 'string' ||
+      parsed.slug !== expectedSlug ||
+      typeof parsed.title !== 'string' ||
+      typeof parsed.content !== 'string' ||
+      !isBlogPostPubliclyIndexable(parsed)
+    ) {
+      return null;
+    }
+    return {
+      ...parsed,
+      tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+    } as BlogPostType;
+  } catch {
+    return null;
+  }
+};
 
 export const BlogPost: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const [post, setPost] = useState<BlogPostType | null>(null);
+  const initialHydratedPost = useMemo(() => readInitialBlogPost(slug), [slug]);
+  const hydratedSlugRef = useRef<string | null>(initialHydratedPost ? slug || null : null);
+  const [post, setPost] = useState<BlogPostType | null>(initialHydratedPost);
   const [relatedPosts, setRelatedPosts] = useState<BlogPostType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(!initialHydratedPost);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [tocItems, setTocItems] = useState<TocItem[]>([]);
   const [activeHeading, setActiveHeading] = useState('');
@@ -40,6 +74,15 @@ export const BlogPost: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (slug && hydratedSlugRef.current === slug && post && post.slug === slug) {
+      hydratedSlugRef.current = null;
+      supabase.rpc('update_blog_v', { blog_slug: slug }).then(({ error: viewError }) => {
+        if (viewError) console.error(viewError);
+      });
+      fetchRelatedPosts(post);
+      return;
+    }
+
     window.scrollTo(0, 0);
     setLoading(true);
     setPost(null);
@@ -120,20 +163,41 @@ export const BlogPost: React.FC = () => {
     };
   }, [post?.id, post?.content]);
 
+  const fetchRelatedPosts = async (targetPost: BlogPostType) => {
+    try {
+      const now = new Date();
+      const isPublished = (item: BlogPostType) => isBlogPostPubliclyIndexable(item, now);
+
+      let relatedData: BlogPostType[] = [];
+      if (targetPost.tags?.length) {
+        const { data: tagData, error: tagError } = await supabase
+          .from('blogs').select('*').overlaps('tags', targetPost.tags).neq('id', targetPost.id);
+        if (!tagError && tagData) relatedData = tagData;
+      }
+
+      if (!relatedData.length && targetPost.category) {
+        const cats = parseCategories(targetPost.category);
+        const { data: categoryData, error: categoryError } = await supabase
+          .from('blogs').select('*').neq('id', targetPost.id).limit(30);
+        if (!categoryError && categoryData) {
+          relatedData = categoryData.filter(item =>
+            cats.some(category => parseCategories(item.category).includes(category))
+          );
+        }
+      }
+      setRelatedPosts(relatedData.filter(isPublished).slice(0, 3));
+    } catch (err) {
+      console.error('Error fetching related posts:', err);
+    }
+  };
+
   const fetchPost = async () => {
     try {
       const { data, error } = await supabase.from('blogs').select('*').eq('slug', slug).single();
       if (error) throw error;
 
       const now = new Date();
-      const isPublished = (item: BlogPostType) => {
-        const status = item.status || 'published';
-        if (status === 'draft') return false;
-        if (status === 'scheduled') return new Date(item.date) <= now;
-        return true;
-      };
-
-      if (!data || !isPublished(data)) {
+      if (!data || !isBlogPostPubliclyIndexable(data, now)) {
         setPost(null);
         return;
       }
@@ -143,24 +207,7 @@ export const BlogPost: React.FC = () => {
         if (viewError) console.error(viewError);
       });
 
-      let relatedData: BlogPostType[] = [];
-      if (data.tags?.length) {
-        const { data: tagData, error: tagError } = await supabase
-          .from('blogs').select('*').overlaps('tags', data.tags).neq('id', data.id);
-        if (!tagError && tagData) relatedData = tagData;
-      }
-
-      if (!relatedData.length && data.category) {
-        const categories = parseCategories(data.category);
-        const { data: categoryData, error: categoryError } = await supabase
-          .from('blogs').select('*').neq('id', data.id).limit(30);
-        if (!categoryError && categoryData) {
-          relatedData = categoryData.filter(item =>
-            categories.some(category => parseCategories(item.category).includes(category))
-          );
-        }
-      }
-      setRelatedPosts(relatedData.filter(isPublished).slice(0, 3));
+      await fetchRelatedPosts(data);
     } catch (err) {
       console.error('Error fetching blog post:', err);
       setPost(null);
@@ -175,33 +222,7 @@ export const BlogPost: React.FC = () => {
   const pageTitle = blogSeo ? blogSeo.title : 'Post Not Found | Mwabonje';
   const seoDescription = blogSeo ? blogSeo.description : '';
 
-  const articleSchema = post && blogSeo ? {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: `${CANONICAL_ORIGIN}/` },
-          { '@type': 'ListItem', position: 2, name: 'Journal', item: `${CANONICAL_ORIGIN}/blog` },
-          { '@type': 'ListItem', position: 3, name: post.title, item: pageUrl }
-        ]
-      },
-      {
-        '@type': 'BlogPosting',
-        headline: blogSeo.rawHeadline,
-        description: seoDescription,
-        image: [blogSeo.image],
-        datePublished: post.date,
-        author: { '@type': 'Person', name: post.author || 'Mwabonje', url: CANONICAL_ORIGIN },
-        publisher: {
-          '@type': 'Organization',
-          name: 'Mwabonje Photography',
-          logo: { '@type': 'ImageObject', url: DEFAULT_OG_IMAGE }
-        },
-        mainEntityOfPage: { '@type': 'WebPage', '@id': pageUrl }
-      }
-    ]
-  } : undefined;
+  const articleSchema = post ? buildBlogStructuredData(post) : undefined;
 
   if (loading) {
     return <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0f172b] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#0f172b]" /></div>;
@@ -325,8 +346,8 @@ export const BlogPost: React.FC = () => {
                 {(post.author || 'M').slice(0, 1).toUpperCase()}
               </div>
               <div>
-                <p className="text-xs font-bold text-[#050505] dark:text-[#faf8f5]">By {post.author || 'Mwabonje'}</p>
-                <p className="mt-1 text-xs text-[#0f172b]/70 dark:text-[#faf8f5]/65">{formatArticleDate(post.date)} <span className="mx-1.5">·</span>{calculateReadingTime(post.content)} min read</p>
+                <p className="text-xs font-bold text-[#050505] dark:text-[#faf8f5]">{`By ${post.author || 'Mwabonje'}`}</p>
+                <p className="mt-1 text-xs text-[#0f172b]/70 dark:text-[#faf8f5]/65">{`${formatArticleDate(post.date)} `}<span className="mx-1.5">·</span>{`${calculateReadingTime(post.content)} min read`}</p>
               </div>
             </div>
             <div className="flex items-center gap-3 text-[#0f172b] dark:text-[#faf8f5] sm:gap-4">

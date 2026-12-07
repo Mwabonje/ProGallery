@@ -15,6 +15,7 @@ import {
   isBlogPostPubliclyIndexable,
   resolveBlogSeo,
 } from "./utils/seo";
+import { injectBlogSsrIntoHtml } from "./utils/blogSsr";
 
 async function startServer() {
   const app = express();
@@ -1161,58 +1162,66 @@ async function startServer() {
         "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
 
       let html = await getBaseHtml(req);
+      let handled = false;
 
       if (publicSupabaseUrl && publicSupabaseKey) {
-        const response = await fetch(
-          `${publicSupabaseUrl}/rest/v1/blogs?slug=eq.${encodeURIComponent(
-            slug
-          )}&select=slug,title,excerpt,seo_title,seo_description,cover_image,status,date&limit=1`,
-          {
-            headers: {
-              apikey: publicSupabaseKey,
-              Authorization: `Bearer ${publicSupabaseKey}`,
-            },
-          }
-        );
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4500);
+        try {
+          const response = await fetch(
+            `${publicSupabaseUrl}/rest/v1/blogs?slug=eq.${encodeURIComponent(
+              slug
+            )}&select=id,slug,title,excerpt,content,date,author,cover_image,category,tags,seo_title,seo_description,status&limit=1`,
+            {
+              headers: {
+                apikey: publicSupabaseKey,
+                Authorization: `Bearer ${publicSupabaseKey}`,
+              },
+              signal: controller.signal,
+            }
+          );
 
-        let handled = false;
-        if (response.ok) {
-          const posts = await response.json();
-          if (Array.isArray(posts) && posts.length > 0) {
-            const post = posts[0];
-            if (isBlogPostPubliclyIndexable(post)) {
-              const seo = resolveBlogSeo(post);
-              html = injectManagedSeoTags(html, {
-                title: seo.title,
-                description: seo.description,
-                canonicalUrl: seo.canonicalUrl,
-                image: seo.image,
-                imageAlt: seo.imageAlt,
-                type: "article",
-              });
-              handled = true;
-            } else {
-              res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
-              res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
-              html = injectManagedSeoTags(html, {
-                title: "Post Not Found | Mwabonje",
-                description: "Post not found",
-                noindex: true,
-              });
-              handled = true;
+          if (response.ok) {
+            const posts = await response.json();
+            if (Array.isArray(posts) && posts.length > 0) {
+              const post = posts[0];
+              if (isBlogPostPubliclyIndexable(post)) {
+                const { html: ssrHtml, seo } = injectBlogSsrIntoHtml(html, post);
+                html = injectManagedSeoTags(ssrHtml, {
+                  title: seo.title,
+                  description: seo.description,
+                  canonicalUrl: seo.canonicalUrl,
+                  image: seo.image,
+                  imageAlt: seo.imageAlt,
+                  imageWidth: "1200",
+                  imageHeight: "630",
+                  type: "article",
+                });
+                res.setHeader(
+                  "Cache-Control",
+                  "public, max-age=60, s-maxage=300, stale-while-revalidate=60"
+                );
+                handled = true;
+              }
             }
           }
-        }
-        if (!handled) {
-          res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
-          res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
-          html = injectManagedSeoTags(html, {
-            title: "Post Not Found | Mwabonje",
-            description: "Post not found",
-            noindex: true,
-          });
+        } catch (blogFetchErr) {
+          console.warn("Express blog SSR fetch failed/timed out:", blogFetchErr);
+        } finally {
+          clearTimeout(timeoutId);
         }
       }
+
+      if (!handled) {
+        res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+        res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
+        html = injectManagedSeoTags(html, {
+          title: "Post Not Found | Mwabonje",
+          description: "Post not found",
+          noindex: true,
+        });
+      }
+
       res.send(html);
     } catch (err) {
       console.error("OG injection error:", err);

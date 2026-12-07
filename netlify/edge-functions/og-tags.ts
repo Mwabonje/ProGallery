@@ -7,6 +7,7 @@ import {
   isBlogPostPubliclyIndexable,
   resolveBlogSeo,
 } from "../../utils/seo.ts";
+import { injectBlogSsrIntoHtml } from "../../utils/blogSsr.ts";
 
 const escapeHtml = (val: string): string =>
   val.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -183,43 +184,52 @@ export default async (request: Request, context: Context) => {
       });
     } else if (isBlogPostRoute) {
       const slug = decodeURIComponent(cleanPath.split("/").pop() || "");
-      const res = await fetch(
-        `${supabaseUrl}/rest/v1/blogs?slug=eq.${encodeURIComponent(slug)}&select=slug,title,excerpt,seo_title,seo_description,cover_image,status,date&limit=1`,
-        { headers }
-      );
-
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4500);
       let handled = false;
-      if (res.ok) {
-        const posts = await res.json();
-        if (Array.isArray(posts) && posts.length > 0) {
-          const post = posts[0];
-          if (isBlogPostPubliclyIndexable(post)) {
-            const seo = resolveBlogSeo(post);
-            html = injectManagedSeoTags(html, {
-              title: seo.title,
-              description: seo.description,
-              canonicalUrl: seo.canonicalUrl,
-              image: seo.image,
-              imageAlt: seo.imageAlt,
-              type: "article",
-            });
-            handled = true;
-          } else {
-            // Draft or future-scheduled post must NOT receive indexable public metadata
-            responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
-            responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
-            html = injectManagedSeoTags(html, {
-              title: "Post Not Found | Mwabonje",
-              description: "Post not found",
-              noindex: true,
-            });
-            handled = true;
+
+      try {
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/blogs?slug=eq.${encodeURIComponent(
+            slug
+          )}&select=id,slug,title,excerpt,content,date,author,cover_image,category,tags,seo_title,seo_description,status&limit=1`,
+          { headers, signal: controller.signal }
+        );
+
+        if (res.ok) {
+          const posts = await res.json();
+          if (Array.isArray(posts) && posts.length > 0) {
+            const post = posts[0];
+            if (isBlogPostPubliclyIndexable(post)) {
+              const { html: ssrHtml, seo } = injectBlogSsrIntoHtml(html, post);
+              html = injectManagedSeoTags(ssrHtml, {
+                title: seo.title,
+                description: seo.description,
+                canonicalUrl: seo.canonicalUrl,
+                image: seo.image,
+                imageAlt: seo.imageAlt,
+                imageWidth: "1200",
+                imageHeight: "630",
+                type: "article",
+              });
+              responseHeaders.delete("X-Robots-Tag");
+              responseHeaders.set(
+                "Cache-Control",
+                "public, max-age=60, s-maxage=300, stale-while-revalidate=60"
+              );
+              handled = true;
+            }
           }
         }
+      } catch (blogFetchErr) {
+        console.warn("Edge blog SSR fetch failed/timed out:", blogFetchErr);
+      } finally {
+        clearTimeout(timeoutId);
       }
 
       if (!handled) {
-        // Missing slug or failed fetch: do not emit stale homepage metadata as canonical
+        // Missing slug, draft/future-scheduled post, or failed/timed-out fetch:
+        // fail safely with noindex and never cache stale or unpublished content.
         responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
         responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
         html = injectManagedSeoTags(html, {

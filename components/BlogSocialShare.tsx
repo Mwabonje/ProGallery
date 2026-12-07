@@ -17,7 +17,7 @@ export const BlogSocialShare: React.FC<BlogSocialShareProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
 
-  const cleanUrl = url || window.location.href;
+  const cleanUrl = url || (typeof window !== 'undefined' ? window.location.href : '');
   const encodedUrl = encodeURIComponent(cleanUrl);
   const encodedTitle = encodeURIComponent(title);
   const encodedCover = encodeURIComponent(coverImage || '');

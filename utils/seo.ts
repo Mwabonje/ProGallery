@@ -152,3 +152,95 @@ export const resolveBlogSeo = (post: BlogSeoSource) => {
     rawHeadline: rawTitle || 'Journal Story',
   };
 };
+
+/**
+ * Safely serializes structured data or embedded state for <script> tags,
+ * escaping characters that could terminate or break out of HTML script blocks.
+ */
+export const safeJsonLdStringify = (data: unknown): string => {
+  const raw = JSON.stringify(data);
+  if (typeof raw !== 'string') return 'null';
+  return raw
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+};
+
+export const formatArticleDateUtc = (date?: string | null): string => {
+  if (!date) return '';
+  const parsed = new Date(date);
+  if (isNaN(parsed.getTime())) return String(date);
+  return parsed.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+};
+
+export const parseArticleCategories = (category?: string | string[] | null): string[] => {
+  if (!category) return [];
+  if (Array.isArray(category)) {
+    return Array.from(new Set(category.map((c) => String(c).trim()).filter(Boolean)));
+  }
+  return Array.from(
+    new Set(
+      String(category)
+        .split(',')
+        .map((c) => c.trim())
+        .filter(Boolean)
+    )
+  );
+};
+
+export const calculateArticleReadingTime = (content?: string | null): number => {
+  const raw = typeof content === 'string' ? content : '';
+  const text = raw.replace(/<[^>]*>?/gm, ' ');
+  const trimmed = text.trim();
+  if (!trimmed) return 1;
+  const wordCount = trimmed.split(/\s+/).length;
+  return Math.max(1, Math.ceil(wordCount / 200));
+};
+
+export const buildBlogStructuredData = (post: BlogSeoSource) => {
+  const seo = resolveBlogSeo(post);
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${CANONICAL_ORIGIN}/` },
+          { '@type': 'ListItem', position: 2, name: 'Journal', item: `${CANONICAL_ORIGIN}/blog` },
+          { '@type': 'ListItem', position: 3, name: post.title || seo.rawHeadline, item: seo.canonicalUrl },
+        ],
+      },
+      {
+        '@type': 'BlogPosting',
+        headline: seo.rawHeadline,
+        description: seo.description,
+        image: [seo.image],
+        datePublished: post.date || undefined,
+        author: {
+          '@type': 'Person',
+          name: post.author || 'Mwabonje',
+          url: CANONICAL_ORIGIN,
+        },
+        publisher: {
+          '@type': 'Organization',
+          name: 'Mwabonje Photography',
+          logo: {
+            '@type': 'ImageObject',
+            url: DEFAULT_OG_IMAGE,
+          },
+        },
+        mainEntityOfPage: {
+          '@type': 'WebPage',
+          '@id': seo.canonicalUrl,
+        },
+      },
+    ],
+  };
+};

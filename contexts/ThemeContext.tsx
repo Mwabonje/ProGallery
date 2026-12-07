@@ -11,25 +11,49 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+const readPreferredTheme = (): Theme => {
+  try {
+    const saved = localStorage.getItem('mwabonje_theme');
+    if (saved === 'dark' || saved === 'light') {
+      return saved;
+    }
+  } catch {
+    // ignore
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  ) {
+    return 'dark';
+  }
+  return 'light';
+};
+
+const isHydratingSsrBlog = (): boolean => {
+  if (typeof document === 'undefined') return false;
+  const rootEl = document.getElementById('root');
+  return Boolean(
+    rootEl?.getAttribute('data-ssr-blog') &&
+      rootEl.firstElementChild &&
+      document.getElementById('__INITIAL_BLOG_DATA__')
+  );
+};
+
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    // 1. Check saved user preference in localStorage
-    try {
-      const saved = localStorage.getItem('mwabonje_theme');
-      if (saved === 'dark' || saved === 'light') {
-        return saved;
-      }
-    } catch (e) {
-      // ignore
-    }
-    // 2. Check system preference
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
-    }
-    return 'light';
-  });
+  const [hydratedSsr] = useState<boolean>(() => isHydratingSsrBlog());
+  const [theme, setThemeState] = useState<Theme>(() =>
+    hydratedSsr ? 'light' : readPreferredTheme()
+  );
+  const [needsHydrationSync, setNeedsHydrationSync] = useState<boolean>(hydratedSsr);
 
   useEffect(() => {
+    if (needsHydrationSync) {
+      setNeedsHydrationSync(false);
+      setThemeState(readPreferredTheme());
+      return;
+    }
+
     const root = document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
@@ -40,10 +64,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     try {
       localStorage.setItem('mwabonje_theme', theme);
-    } catch (e) {
+    } catch {
       // ignore
     }
-  }, [theme]);
+  }, [theme, needsHydrationSync]);
 
   const toggleTheme = () => {
     setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));

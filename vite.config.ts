@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
           workbox: {
             maximumFileSizeToCacheInBytes: 5000000,
             globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-            navigateFallbackDenylist: [/^\/api\//, /^\/\.netlify\//, /\/sitemap\.xml$/, /\/robots\.txt$/, /\.xml$/],
+            navigateFallbackDenylist: [/^\/api\//, /^\/\.netlify\//, /\/sitemap\.xml$/, /\/robots\.txt$/, /\.xml$/, /^\/blog\/[^/]+\/?$/],
             runtimeCaching: [
               {
                 urlPattern: /^https:\/\/wsrv\.nl\/.*/i,

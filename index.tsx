@@ -136,11 +136,51 @@ if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }
 
-const root = ReactDOM.createRoot(rootElement);
-root.render(
+const shouldHydrateSsrBlog = (container: HTMLElement): boolean => {
+  try {
+    const rawPath = window.location.pathname || '/';
+    const cleanPath = rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '');
+    if (!cleanPath.startsWith('/blog/') || cleanPath === '/blog') return false;
+
+    const rawSlug = cleanPath.slice('/blog/'.length);
+    if (!rawSlug || rawSlug.includes('/')) return false;
+    const decodedSlug = decodeURIComponent(rawSlug);
+
+    const ssrSlug = container.getAttribute('data-ssr-blog');
+    if (!ssrSlug || ssrSlug !== decodedSlug || container.firstElementChild === null) {
+      return false;
+    }
+
+    const dataScript = document.getElementById('__INITIAL_BLOG_DATA__');
+    if (!dataScript || !dataScript.textContent) return false;
+    const parsed = JSON.parse(dataScript.textContent);
+    return Boolean(
+      parsed &&
+        typeof parsed === 'object' &&
+        parsed.slug === decodedSlug &&
+        typeof parsed.title === 'string' &&
+        typeof parsed.content === 'string'
+    );
+  } catch {
+    return false;
+  }
+};
+
+const appTree = (
   <RootErrorBoundary>
     <HelmetProvider>
       <App />
     </HelmetProvider>
   </RootErrorBoundary>
 );
+
+if (shouldHydrateSsrBlog(rootElement)) {
+  ReactDOM.hydrateRoot(rootElement, appTree, {
+    onRecoverableError(error) {
+      console.warn('Hydration recovery warning:', error);
+    },
+  });
+} else {
+  const root = ReactDOM.createRoot(rootElement);
+  root.render(appTree);
+}

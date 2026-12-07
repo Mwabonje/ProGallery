@@ -1,4 +1,5 @@
 import { BlogPost } from "../types";
+import { calculateArticleReadingTime } from "./seo";
 
 export const blogPosts: BlogPost[] = [
   {
@@ -45,11 +46,8 @@ export const blogPosts: BlogPost[] = [
   }
 ];
 
-export const calculateReadingTime = (content: string): number => {
-  const text = content.replace(/<[^>]*>?/gm, '');
-  const wordCount = text.trim().split(/\s+/).length;
-  return Math.max(1, Math.ceil(wordCount / 200));
-};
+export const calculateReadingTime = (content: string): number =>
+  calculateArticleReadingTime(content);
 
 export const DEFAULT_BLOG_CATEGORIES = [
   'Hospitality',
