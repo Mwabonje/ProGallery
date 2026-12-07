@@ -537,17 +537,15 @@ export const About: React.FC = () => {
           >
             <div
               className={
-                validAboutImages.length === 2
-                  ? 'grid grid-cols-2 gap-4 sm:gap-6 md:gap-8 max-w-3xl mx-auto'
-                  : validAboutImages.length === 3
-                    ? 'grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6 md:gap-8'
-                    : 'grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 md:gap-8'
+                validAboutImages.length === 3
+                  ? 'grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 md:gap-5 max-w-4xl mx-auto'
+                  : 'grid grid-cols-2 gap-3 sm:gap-4 md:gap-5 max-w-3xl mx-auto'
               }
             >
               {validAboutImages.map((slot, idx) => (
                 <figure
                   key={slot.fileId || slot.filePath || `${slot.url}-${idx}`}
-                  className="group relative aspect-[4/5] overflow-hidden rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm"
+                  className="group relative aspect-[4/5] overflow-hidden rounded-none bg-slate-100 dark:bg-slate-900"
                 >
                   <img
                     src={getOptimizedImageUrl(slot.url, 720, 900, 88)}
