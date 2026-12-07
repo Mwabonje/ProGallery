@@ -19,10 +19,14 @@ import {
   Camera,
   Eye,
   EyeOff,
-  Palette
+  Palette,
+  Upload,
+  AlertCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { isRealPortfolioUrl, REAL_ABOUT_IMAGE_URL } from '../utils/portfolioImages';
+import { getApiUrl } from '../utils/api';
+import { getOptimizedImageUrl, rewriteUrlToR2 } from '../utils/formatters';
 
 export interface DisciplineItem {
   id: string;
@@ -46,6 +50,151 @@ export interface CustomAboutSection {
   cardBg: boolean;
   cardBgColor: string;
 }
+
+export interface AboutImageSlot {
+  fileId?: string | null;
+  filePath?: string | null;
+  url: string;
+}
+
+export interface AboutFileRecord {
+  id?: string;
+  file_url: string;
+  file_path?: string | null;
+  created_at?: string;
+}
+
+export const ABOUT_IMAGE_SLOT_COUNT = 4;
+
+export const createEmptyAboutImageSlots = (): (AboutImageSlot | null)[] =>
+  Array.from({ length: ABOUT_IMAGE_SLOT_COUNT }, () => null);
+
+export const resolveAboutImages = (
+  rawAboutImages: unknown,
+  files?: AboutFileRecord[] | null,
+  filesLoaded: boolean = false
+): (AboutImageSlot | null)[] => {
+  const validFiles = (files || []).filter(
+    (f) => f && f.file_url && f.file_path !== 'GALLERY_PASSWORD'
+  );
+
+  const byId = new Map<string, AboutFileRecord>();
+  const byPath = new Map<string, AboutFileRecord>();
+  const byUrl = new Map<string, AboutFileRecord>();
+
+  for (const file of validFiles) {
+    if (file.id) byId.set(file.id, file);
+    if (file.file_path) byPath.set(file.file_path, file);
+    if (file.file_url) byUrl.set(file.file_url, file);
+  }
+
+  if (Array.isArray(rawAboutImages)) {
+    return Array.from({ length: ABOUT_IMAGE_SLOT_COUNT }, (_, idx) => {
+      const entry = rawAboutImages[idx] as any;
+      if (!entry) return null;
+
+      if (typeof entry === 'string') {
+        const trimmed = entry.trim();
+        if (!trimmed) return null;
+        const matched = byUrl.get(trimmed);
+        if (matched) {
+          return {
+            fileId: matched.id || null,
+            filePath: matched.file_path || null,
+            url: matched.file_url,
+          };
+        }
+        return { url: trimmed };
+      }
+
+      if (typeof entry === 'object') {
+        const fileId = typeof entry.fileId === 'string' && entry.fileId ? entry.fileId : null;
+        const filePath = typeof entry.filePath === 'string' && entry.filePath ? entry.filePath : null;
+        const url = typeof entry.url === 'string' ? entry.url.trim() : '';
+
+        const matched =
+          (fileId ? byId.get(fileId) : undefined) ||
+          (filePath ? byPath.get(filePath) : undefined) ||
+          (url ? byUrl.get(url) : undefined);
+
+        if (matched) {
+          return {
+            fileId: matched.id || fileId,
+            filePath: matched.file_path || filePath,
+            url: matched.file_url,
+          };
+        }
+
+        // If files loaded cleanly from Supabase and a DB-backed fileId/filePath no longer exists,
+        // avoid rendering a stale/deleted reference.
+        if (filesLoaded && (fileId || filePath)) {
+          return null;
+        }
+
+        if (!url) return null;
+        return { fileId, filePath, url };
+      }
+
+      return null;
+    });
+  }
+
+  // Backward-compatible migration: preserve existing single latest portrait in Slot 1
+  if (validFiles.length > 0) {
+    const slots = createEmptyAboutImageSlots();
+    slots[0] = {
+      fileId: validFiles[0].id || null,
+      filePath: validFiles[0].file_path || null,
+      url: validFiles[0].file_url,
+    };
+    return slots;
+  }
+
+  return createEmptyAboutImageSlots();
+};
+
+export const resolveCachedAboutImages = (
+  cachedPayload: any,
+  cachedImageUrl: string | null
+): (AboutImageSlot | null)[] => {
+  if (cachedPayload && Array.isArray(cachedPayload.aboutImages)) {
+    return resolveAboutImages(cachedPayload.aboutImages, undefined, false);
+  }
+  if (cachedImageUrl && !cachedImageUrl.includes('mwabonje_portrait.jpg')) {
+    const slots = createEmptyAboutImageSlots();
+    slots[0] = { url: cachedImageUrl };
+    return slots;
+  }
+  return createEmptyAboutImageSlots();
+};
+
+export const buildAboutPortraitAltText = (
+  slot: AboutImageSlot | null | undefined,
+  index: number,
+  total: number,
+  personName: string
+): string => {
+  const name = (personName || DEFAULT_PLACARD_NAME).trim();
+  const rawSource = slot?.filePath || slot?.url || '';
+  const rawFileName = rawSource.split('?')[0].split('/').pop() || '';
+  const stripped = rawFileName
+    .replace(/\.[^/.]+$/, '')
+    .replace(/^about_slot\d+_\d+_[a-z0-9]+_/i, '')
+    .replace(/^watermark_/i, '')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+
+  const isGenericCameraCode =
+    !stripped ||
+    /^(img|dsc|pxl|mvimg|photo|image|pic|portrait|0q2a|cr2|raw|\d+)[\s\d]*$/i.test(stripped) ||
+    /^[a-f0-9]{8,}$/i.test(stripped) ||
+    stripped.length < 3;
+
+  if (!isGenericCameraCode) {
+    return `${name} — ${stripped}`;
+  }
+  return `${name}, portrait ${index + 1} of ${total}`;
+};
 
 export const DEFAULT_PAGE_HEADER_TITLE = 'Michael Mwabonje Ringa';
 export const DEFAULT_PAGE_HEADER_SUBTITLE = 'Visual storyteller and lifestyle photographer capturing the authentic warmth, architectural quiet, and coastal narratives of East Africa.';
@@ -365,12 +514,15 @@ export const AboutSettingsModal = ({
   userId: string;
   embedded?: boolean;
 }) => {
-  const { uploadFiles, uploading, cancelUpload } = useUpload();
+  const { uploadFiles, uploading, progress, cancelUpload } = useUpload();
   const [activeTab, setActiveTab] = useState<'ethos' | 'disciplines' | 'custom' | 'bio' | 'placard' | 'inquiries'>('ethos');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [galleryId, setGalleryId] = useState<string | null>(null);
-  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [aboutImages, setAboutImages] = useState<(AboutImageSlot | null)[]>(createEmptyAboutImageSlots);
+  const [activeUploadSlot, setActiveUploadSlot] = useState<number | null>(null);
+  const [deletingSlot, setDeletingSlot] = useState<number | null>(null);
+  const [slotErrors, setSlotErrors] = useState<(string | null)[]>([null, null, null, null]);
 
   // Top page header
   const [pageHeaderTitle, setPageHeaderTitle] = useState(DEFAULT_PAGE_HEADER_TITLE);
@@ -424,7 +576,19 @@ export const AboutSettingsModal = ({
   // Auto-save setup
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const lastSavedPayloadRef = useRef<string>('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const slotFileInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  const syncLocalAboutCaches = (payloadJson: string, slots: (AboutImageSlot | null)[]) => {
+    try {
+      localStorage.setItem('mwabonje_about_payload', payloadJson);
+      const leadUrl = slots[0]?.url || slots.find((s) => Boolean(s?.url))?.url || '';
+      if (leadUrl) {
+        localStorage.setItem('mwabonje_about_image', leadUrl);
+      } else {
+        localStorage.removeItem('mwabonje_about_image');
+      }
+    } catch {}
+  };
 
   useEffect(() => {
     const init = async () => {
@@ -443,10 +607,12 @@ export const AboutSettingsModal = ({
           const gal = data[0];
           setGalleryId(gal.id);
 
+          let parsedPayload: any = null;
           if (gal.title) {
             try {
               const parsed = JSON.parse(gal.title);
               if (parsed && typeof parsed === 'object') {
+                parsedPayload = parsed;
                 if (parsed.pageHeaderTitle) setPageHeaderTitle(parsed.pageHeaderTitle);
                 if (parsed.pageHeaderSubtitle) setPageHeaderSubtitle(parsed.pageHeaderSubtitle);
 
@@ -500,20 +666,27 @@ export const AboutSettingsModal = ({
             }
           }
 
-          const { data: files } = await supabase
+          const { data: files, error: filesError } = await supabase
             .from('files')
-            .select('file_url')
+            .select('id, file_url, file_path, created_at')
             .eq('gallery_id', gal.id)
             .neq('file_path', 'GALLERY_PASSWORD')
-            .order('created_at', { ascending: false })
-            .limit(1);
+            .order('created_at', { ascending: false });
 
-          if (files && files.length > 0 && files[0].file_url) {
-            setCoverUrl(files[0].file_url);
-            try {
-              localStorage.setItem('mwabonje_about_image', files[0].file_url);
-            } catch {}
-          }
+          const resolvedSlots = resolveAboutImages(
+            parsedPayload?.aboutImages,
+            files,
+            !filesError
+          );
+          setAboutImages(resolvedSlots);
+          try {
+            const leadUrl = resolvedSlots[0]?.url || resolvedSlots.find((s) => Boolean(s?.url))?.url || '';
+            if (leadUrl) {
+              localStorage.setItem('mwabonje_about_image', leadUrl);
+            } else {
+              localStorage.removeItem('mwabonje_about_image');
+            }
+          } catch {}
         } else {
           // Initialize default ABOUT row in Supabase
           const defaultPayload = JSON.stringify({
@@ -521,6 +694,7 @@ export const AboutSettingsModal = ({
             pageHeaderSubtitle: DEFAULT_PAGE_HEADER_SUBTITLE,
             bioQuote: DEFAULT_BIO_QUOTE,
             bioText: "Hey there! I am Michael Mwabonje Ringa, an East African photographer based in Malindi specialising in hospitality, Wedding, portraits, and documentary visual storytelling. My work is heavily inspired by the coastal beauty of Kenya and the intimate stories of the people who inhabit it.\n\nFor me, photography is more than just clicking a button; it is about preserving fleeting moments, translating emotions into visuals, and crafting narratives that transcend time.\n\nWhether I'm shooting an elegant property or directing a visual project, my focus remains on authenticity, natural light, and elegant composition.\n\nAvailable for travel. Let's create something beautiful together.",
+            aboutImages: createEmptyAboutImageSlots(),
             placardName: DEFAULT_PLACARD_NAME,
             placardRole: DEFAULT_PLACARD_ROLE,
             placardBase: DEFAULT_PLACARD_BASE,
@@ -575,40 +749,59 @@ export const AboutSettingsModal = ({
     init();
   }, [userId]);
 
-  // Serialized payload for change comparison and auto-save
-  const currentPayload = JSON.stringify({
-    pageHeaderTitle,
-    pageHeaderSubtitle,
-    bioQuote,
-    bioText: aboutText,
-    placardName,
-    placardRole,
-    placardBase,
-    placardAvailability,
-    placardFocus,
-    placardButtonText,
-    showDisciplinesSection,
-    showEthosSection,
-    showInquiriesSection,
-    disciplinesCardBg,
-    disciplinesCardBgColor,
-    ethosCardBg,
-    ethosCardBgColor,
-    disciplinesEyebrow,
-    disciplinesTitle,
-    disciplinesSubtitle,
-    disciplines,
-    ethosEyebrow,
-    ethosTitle,
-    ethosPillars,
-    customSections,
-    inquiriesEyebrow,
-    inquiriesTitle,
-    inquiriesSubtitle,
-    inquiriesWhatsappLabel,
-    inquiriesWhatsappLink,
-    inquiriesEmailLabel,
-  });
+  // Serialized payload builder so aboutImages is preserved across auto-save and manual save
+  const buildPayloadJson = (slotsOverride: (AboutImageSlot | null)[] = aboutImages) =>
+    JSON.stringify({
+      pageHeaderTitle,
+      pageHeaderSubtitle,
+      bioQuote,
+      bioText: aboutText,
+      aboutImages: slotsOverride,
+      placardName,
+      placardRole,
+      placardBase,
+      placardAvailability,
+      placardFocus,
+      placardButtonText,
+      showDisciplinesSection,
+      showEthosSection,
+      showInquiriesSection,
+      disciplinesCardBg,
+      disciplinesCardBgColor,
+      ethosCardBg,
+      ethosCardBgColor,
+      disciplinesEyebrow,
+      disciplinesTitle,
+      disciplinesSubtitle,
+      disciplines,
+      ethosEyebrow,
+      ethosTitle,
+      ethosPillars,
+      customSections,
+      inquiriesEyebrow,
+      inquiriesTitle,
+      inquiriesSubtitle,
+      inquiriesWhatsappLabel,
+      inquiriesWhatsappLink,
+      inquiriesEmailLabel,
+    });
+
+  const currentPayload = buildPayloadJson(aboutImages);
+
+  const persistSlotsAndPayload = async (nextSlots: (AboutImageSlot | null)[]) => {
+    if (!galleryId) {
+      throw new Error('About gallery record is not initialized yet.');
+    }
+    const nextPayload = buildPayloadJson(nextSlots);
+    const { error } = await supabase
+      .from('galleries')
+      .update({ title: nextPayload, link_enabled: true })
+      .eq('id', galleryId);
+
+    if (error) throw error;
+    lastSavedPayloadRef.current = nextPayload;
+    syncLocalAboutCaches(nextPayload, nextSlots);
+  };
 
   useEffect(() => {
     if (!galleryId || loading || !currentPayload) return;
@@ -629,9 +822,7 @@ export const AboutSettingsModal = ({
         if (error) throw error;
         lastSavedPayloadRef.current = currentPayload;
         setAutoSaveStatus('saved');
-        try {
-          localStorage.setItem('mwabonje_about_payload', currentPayload);
-        } catch {}
+        syncLocalAboutCaches(currentPayload, aboutImages);
         setTimeout(() => setAutoSaveStatus('idle'), 2500);
       } catch (err: any) {
         console.error('Auto-save failed:', err.message);
@@ -640,7 +831,7 @@ export const AboutSettingsModal = ({
     }, 1800);
 
     return () => clearTimeout(timer);
-  }, [currentPayload, galleryId, loading]);
+  }, [currentPayload, galleryId, loading, aboutImages]);
 
   const handleManualSave = async () => {
     if (!galleryId) return;
@@ -653,9 +844,7 @@ export const AboutSettingsModal = ({
 
       if (error) throw error;
       lastSavedPayloadRef.current = currentPayload;
-      try {
-        localStorage.setItem('mwabonje_about_payload', currentPayload);
-      } catch {}
+      syncLocalAboutCaches(currentPayload, aboutImages);
       toast.success('About page changes saved successfully!');
       onClose();
     } catch (err: any) {
@@ -751,30 +940,294 @@ export const AboutSettingsModal = ({
     });
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files || e.target.files.length === 0 || !galleryId) return;
-    const file = e.target.files[0];
+  const safelyDeleteAboutFileRecord = async (
+    slotToDelete: AboutImageSlot,
+    remainingSlots: (AboutImageSlot | null)[]
+  ): Promise<{ deleted: boolean; error?: string }> => {
+    if (!galleryId) {
+      return { deleted: false, error: 'Missing About gallery ID.' };
+    }
 
-    try {
-      await uploadFiles(galleryId, [file], 87600);
-      const { data: uploadedFiles } = await supabase
+    // Never delete if another active slot still references the same file record or URL
+    const stillUsedInOtherSlot = remainingSlots.some(
+      (s) =>
+        s &&
+        ((slotToDelete.fileId && s.fileId === slotToDelete.fileId) ||
+          (slotToDelete.filePath && s.filePath === slotToDelete.filePath) ||
+          (slotToDelete.url && s.url === slotToDelete.url))
+    );
+    if (stillUsedInOtherSlot) {
+      return { deleted: true };
+    }
+
+    // Verify the dedicated gallery row is indeed ABOUT
+    const { data: aboutGalCheck, error: galCheckError } = await supabase
+      .from('galleries')
+      .select('id, category, client_name')
+      .eq('id', galleryId)
+      .maybeSingle();
+
+    if (
+      galCheckError ||
+      !aboutGalCheck ||
+      (aboutGalCheck.category !== 'ABOUT' && aboutGalCheck.client_name !== '__ABOUT__')
+    ) {
+      return {
+        deleted: false,
+        error: galCheckError?.message || 'Unable to verify dedicated ABOUT gallery ownership.',
+      };
+    }
+
+    // Identify the exact files record belonging exclusively to this ABOUT gallery
+    let matchedRecord: { id: string; gallery_id: string; file_path: string; file_url: string } | null = null;
+
+    if (slotToDelete.fileId) {
+      const { data, error } = await supabase
         .from('files')
-        .select('file_url')
+        .select('id, gallery_id, file_path, file_url')
+        .eq('id', slotToDelete.fileId)
         .eq('gallery_id', galleryId)
+        .neq('file_path', 'GALLERY_PASSWORD')
+        .maybeSingle();
+      if (error) return { deleted: false, error: `Failed to verify file record: ${error.message}` };
+      matchedRecord = data;
+    }
+
+    if (!matchedRecord && slotToDelete.filePath) {
+      const { data, error } = await supabase
+        .from('files')
+        .select('id, gallery_id, file_path, file_url')
+        .eq('gallery_id', galleryId)
+        .eq('file_path', slotToDelete.filePath)
         .neq('file_path', 'GALLERY_PASSWORD')
         .order('created_at', { ascending: false })
         .limit(1);
+      if (error) return { deleted: false, error: `Failed to verify file path: ${error.message}` };
+      if (data && data.length > 0) matchedRecord = data[0];
+    }
 
-      if (uploadedFiles && uploadedFiles.length > 0 && uploadedFiles[0].file_url) {
-        const newUrl = uploadedFiles[0].file_url;
-        setCoverUrl(newUrl);
-        try {
-          localStorage.setItem('mwabonje_about_image', newUrl);
-        } catch {}
-        toast.success('Portrait image uploaded successfully!');
+    if (!matchedRecord && slotToDelete.url) {
+      const { data, error } = await supabase
+        .from('files')
+        .select('id, gallery_id, file_path, file_url')
+        .eq('gallery_id', galleryId)
+        .eq('file_url', slotToDelete.url)
+        .neq('file_path', 'GALLERY_PASSWORD')
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (error) return { deleted: false, error: `Failed to verify file URL: ${error.message}` };
+      if (data && data.length > 0) matchedRecord = data[0];
+    }
+
+    // If no files record exists in ABOUT (e.g., static fallback URL), clearing the slot is safe
+    if (!matchedRecord) {
+      return { deleted: true };
+    }
+
+    if (matchedRecord.gallery_id !== galleryId || matchedRecord.file_path === 'GALLERY_PASSWORD') {
+      return { deleted: false, error: 'Refused deletion: file does not belong to the ABOUT gallery.' };
+    }
+
+    // Confirm no other database record across any workflow references this object
+    const { count: pathRefCount, error: pathRefErr } = await supabase
+      .from('files')
+      .select('id', { count: 'exact', head: true })
+      .neq('id', matchedRecord.id)
+      .eq('file_path', matchedRecord.file_path);
+
+    if (pathRefErr) {
+      return { deleted: false, error: `Reference check failed: ${pathRefErr.message}` };
+    }
+
+    const { count: urlRefCount, error: urlRefErr } = await supabase
+      .from('files')
+      .select('id', { count: 'exact', head: true })
+      .neq('id', matchedRecord.id)
+      .eq('file_url', matchedRecord.file_url);
+
+    if (urlRefErr) {
+      return { deleted: false, error: `URL reference check failed: ${urlRefErr.message}` };
+    }
+
+    const isReferencedElsewhere = (pathRefCount ?? 0) > 0 || (urlRefCount ?? 0) > 0;
+
+    // Delete R2 object only when scoped to galleries/${galleryId}/ and unreferenced elsewhere
+    if (
+      !isReferencedElsewhere &&
+      matchedRecord.file_path &&
+      matchedRecord.file_path.startsWith(`galleries/${galleryId}/`)
+    ) {
+      try {
+        const delRes = await fetch(getApiUrl('/api/delete-file'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filePath: matchedRecord.file_path }),
+        });
+
+        if (!delRes.ok) {
+          const errBody = await delRes.text().catch(() => '');
+          return {
+            deleted: false,
+            error: `Storage deletion failed (${delRes.status})${errBody ? `: ${errBody}` : ''}`,
+          };
+        }
+      } catch (err: any) {
+        return {
+          deleted: false,
+          error: `Storage deletion request failed: ${err?.message || 'Network error'}`,
+        };
       }
+    }
+
+    // Delete only the verified record in Supabase files
+    const { error: dbDelErr } = await supabase
+      .from('files')
+      .delete()
+      .eq('id', matchedRecord.id)
+      .eq('gallery_id', galleryId);
+
+    if (dbDelErr) {
+      return {
+        deleted: false,
+        error: `Database record deletion failed: ${dbDelErr.message}`,
+      };
+    }
+
+    return { deleted: true };
+  };
+
+  const isSupportedImageFile = (file: File): boolean => {
+    if (file.type && file.type.startsWith('image/')) return true;
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    return ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'avif'].includes(ext);
+  };
+
+  const handleSlotFileChange = async (
+    slotIndex: number,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !galleryId) return;
+
+    if (!isSupportedImageFile(file)) {
+      const msg = 'Please select a valid image file (JPG, PNG, WebP, GIF, or HEIC).';
+      setSlotErrors((prev) => prev.map((err, i) => (i === slotIndex ? msg : err)));
+      toast.error(msg);
+      return;
+    }
+
+    setSlotErrors((prev) => prev.map((err, i) => (i === slotIndex ? null : err)));
+    setActiveUploadSlot(slotIndex);
+
+    const previousSlot = aboutImages[slotIndex];
+    const extMatch = file.name.match(/(\.[^.]+)$/);
+    const ext = extMatch ? extMatch[1].replace(/[^a-zA-Z0-9.]/g, '') || '.jpg' : '.jpg';
+    const cleanBase =
+      file.name
+        .replace(/\.[^/.]+$/, '')
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .slice(0, 40) || 'portrait';
+    const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const uniqueFileName = `about_slot${slotIndex + 1}_${uniqueSuffix}_${cleanBase}${ext}`;
+    const expectedFilePath = `galleries/${galleryId}/${uniqueFileName}`;
+    const uniqueFile = new File([file], uniqueFileName, {
+      type: file.type || 'image/jpeg',
+    });
+
+    try {
+      await uploadFiles(galleryId, [uniqueFile], 87600);
+
+      // Locate the exact files row created by this upload
+      let { data: uploadedFiles, error: lookupErr } = await supabase
+        .from('files')
+        .select('id, file_url, file_path')
+        .eq('gallery_id', galleryId)
+        .eq('file_path', expectedFilePath)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if ((!uploadedFiles || uploadedFiles.length === 0) && !lookupErr) {
+        const fallbackRes = await supabase
+          .from('files')
+          .select('id, file_url, file_path')
+          .eq('gallery_id', galleryId)
+          .ilike('file_path', `%${uniqueSuffix}%`)
+          .neq('file_path', 'GALLERY_PASSWORD')
+          .order('created_at', { ascending: false })
+          .limit(1);
+        uploadedFiles = fallbackRes.data;
+        lookupErr = fallbackRes.error;
+      }
+
+      if (lookupErr) {
+        throw lookupErr;
+      }
+
+      if (!uploadedFiles || uploadedFiles.length === 0 || !uploadedFiles[0].file_url) {
+        throw new Error('Upload was cancelled or did not complete. Existing slot was preserved.');
+      }
+
+      const uploadedRecord = uploadedFiles[0];
+      const newSlot: AboutImageSlot = {
+        fileId: uploadedRecord.id,
+        filePath: uploadedRecord.file_path,
+        url: uploadedRecord.file_url,
+      };
+
+      const nextSlots = aboutImages.map((s, i) => (i === slotIndex ? newSlot : s));
+
+      await persistSlotsAndPayload(nextSlots);
+      setAboutImages(nextSlots);
+
+      if (previousSlot) {
+        const cleanup = await safelyDeleteAboutFileRecord(previousSlot, nextSlots);
+        if (!cleanup.deleted && cleanup.error) {
+          toast.warning(`Portrait 0${slotIndex + 1} updated, but old file cleanup reported: ${cleanup.error}`);
+        }
+      }
+
+      toast.success(
+        previousSlot
+          ? `Portrait 0${slotIndex + 1} replaced successfully!`
+          : `Portrait 0${slotIndex + 1} uploaded successfully!`
+      );
     } catch (err: any) {
-      toast.error('Upload failed: ' + err.message);
+      const msg = err?.message || 'Upload failed';
+      setSlotErrors((prev) => prev.map((errMsg, i) => (i === slotIndex ? msg : errMsg)));
+      toast.error(`Portrait 0${slotIndex + 1} upload failed: ${msg}`);
+    } finally {
+      setActiveUploadSlot(null);
+    }
+  };
+
+  const handleRemoveSlot = async (slotIndex: number) => {
+    const slotToRemove = aboutImages[slotIndex];
+    if (!slotToRemove || !galleryId) return;
+
+    setSlotErrors((prev) => prev.map((err, i) => (i === slotIndex ? null : err)));
+    setDeletingSlot(slotIndex);
+
+    const nextSlots = aboutImages.map((s, i) => (i === slotIndex ? null : s));
+
+    try {
+      const delResult = await safelyDeleteAboutFileRecord(slotToRemove, nextSlots);
+      if (!delResult.deleted) {
+        const errMsg = delResult.error || 'Could not safely delete image.';
+        setSlotErrors((prev) => prev.map((err, i) => (i === slotIndex ? errMsg : err)));
+        toast.error(`Failed to remove Portrait 0${slotIndex + 1}: ${errMsg}`);
+        return;
+      }
+
+      await persistSlotsAndPayload(nextSlots);
+      setAboutImages(nextSlots);
+      toast.info(`Removed Portrait 0${slotIndex + 1}.`);
+    } catch (err: any) {
+      const errMsg = err?.message || 'Failed to update About configuration after deletion.';
+      setSlotErrors((prev) => prev.map((e, i) => (i === slotIndex ? errMsg : e)));
+      toast.error(errMsg);
+    } finally {
+      setDeletingSlot(null);
     }
   };
 
@@ -1576,91 +2029,170 @@ export const AboutSettingsModal = ({
                 />
               </div>
 
-              {/* Biography Text & Portrait Photo */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Photo Column */}
-                <div className="flex flex-col gap-3">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    Profile Portrait Photo
-                  </label>
-                  
-                  <div className="aspect-[4/5] relative bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-inner">
-                    {(() => {
-                      const displaySrc = (coverUrl && isRealPortfolioUrl(coverUrl)) ? coverUrl : REAL_ABOUT_IMAGE_URL;
-                      return displaySrc ? (
-                        <img src={displaySrc} alt="About Portrait" className="w-full h-full object-cover object-top" />
-                      ) : (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 gap-2">
-                          <ImageIcon className="w-8 h-8" />
-                          <span className="text-xs">No image uploaded</span>
-                        </div>
-                      );
-                    })()}
-                    
-                    {uploading && (
-                      <div className="absolute inset-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm flex flex-col items-center justify-center pointer-events-auto">
-                        <Loader2 className="w-6 h-6 text-slate-600 dark:text-slate-300 animate-spin mb-2" />
-                        <span className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">Uploading photo...</span>
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            cancelUpload();
-                          }}
-                          className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-                        >
-                          Cancel Upload
-                        </button>
-                      </div>
-                    )}
+              {/* Four Personal Portrait Photographs */}
+              <div className="p-5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      Personal Portrait Photographs ({aboutImages.filter(Boolean).length}/4)
+                    </label>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Portrait 01 appears in the main profile card; Portraits 01–04 appear in the About page editorial gallery in slot order.
+                    </p>
                   </div>
+                </div>
 
-                  <input 
-                    type="file" 
-                    ref={fileInputRef} 
-                    className="hidden" 
-                    accept="image/*"
-                    onChange={handleFileChange}
-                  />
-                  
-                  <button 
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {aboutImages.map((slot, slotIndex) => {
+                    const isSlotUploading = uploading && activeUploadSlot === slotIndex;
+                    const isSlotDeleting = deletingSlot === slotIndex;
+                    const slotError = slotErrors[slotIndex];
+                    const hasImage = Boolean(slot?.url);
+                    const previewUrl = hasImage
+                      ? (isRealPortfolioUrl(slot!.url) ? getOptimizedImageUrl(slot!.url, 480, 600, 85) : slot!.url)
+                      : (slotIndex === 0 && aboutImages.every((s) => !s) ? REAL_ABOUT_IMAGE_URL : '');
+
+                    return (
+                      <div
+                        key={slotIndex}
+                        className="flex flex-col gap-2.5 p-3 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                            Portrait 0{slotIndex + 1}
+                          </span>
+                          {slotIndex === 0 && (
+                            <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              Lead
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="aspect-[4/5] relative bg-slate-100 dark:bg-slate-800 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
+                          {previewUrl ? (
+                            <img
+                              src={previewUrl}
+                              alt={`About Portrait 0${slotIndex + 1}`}
+                              onError={(e) => {
+                                const target = e.currentTarget;
+                                if (slot?.url && !target.dataset.retried) {
+                                  target.dataset.retried = 'true';
+                                  target.src = rewriteUrlToR2(slot.url) || slot.url;
+                                }
+                              }}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 gap-1.5 px-3 text-center">
+                              <ImageIcon className="w-6 h-6" />
+                              <span className="text-[11px]">Empty slot</span>
+                            </div>
+                          )}
+
+                          {!hasImage && slotIndex === 0 && previewUrl && (
+                            <div className="absolute inset-x-0 bottom-0 bg-slate-950/75 text-white text-[10px] px-2 py-1 text-center">
+                              Default fallback preview
+                            </div>
+                          )}
+
+                          {(isSlotUploading || isSlotDeleting) && (
+                            <div className="absolute inset-0 bg-white/85 dark:bg-slate-900/85 backdrop-blur-sm flex flex-col items-center justify-center p-3 text-center">
+                              <Loader2 className="w-5 h-5 text-slate-700 dark:text-slate-200 animate-spin mb-1.5" />
+                              <span className="text-xs font-medium text-slate-700 dark:text-slate-200 mb-2">
+                                {isSlotDeleting
+                                  ? 'Removing...'
+                                  : `Uploading${progress > 0 ? ` ${progress}%` : '...'}`}
+                              </span>
+                              {isSlotUploading && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    cancelUpload();
+                                    setActiveUploadSlot(null);
+                                  }}
+                                  className="px-2.5 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm rounded text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {slotError && (
+                          <div className="flex items-start gap-1.5 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-[11px] text-rose-700 dark:text-rose-300 leading-snug">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span>{slotError}</span>
+                          </div>
+                        )}
+
+                        <input
+                          type="file"
+                          ref={(el) => {
+                            slotFileInputRefs.current[slotIndex] = el;
+                          }}
+                          className="hidden"
+                          accept="image/*"
+                          onChange={(e) => handleSlotFileChange(slotIndex, e)}
+                        />
+
+                        <div className="flex items-center gap-2 mt-auto">
+                          <button
+                            type="button"
+                            onClick={() => slotFileInputRefs.current[slotIndex]?.click()}
+                            disabled={uploading || deletingSlot !== null}
+                            className="flex-1 py-2 px-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-semibold text-slate-800 dark:text-slate-200 transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{hasImage ? 'Replace' : 'Upload'}</span>
+                          </button>
+
+                          {hasImage && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSlot(slotIndex)}
+                              disabled={uploading || deletingSlot !== null}
+                              title={`Remove Portrait 0${slotIndex + 1}`}
+                              aria-label={`Remove Portrait 0${slotIndex + 1}`}
+                              className="py-2 px-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 disabled:opacity-50 border border-rose-200/70 dark:border-rose-900/50 rounded-lg text-rose-600 dark:text-rose-400 transition-colors flex items-center justify-center"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Narrative Biography Paragraphs */}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    Narrative Biography Paragraphs
+                  </label>
+                  <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploading}
-                    className="w-full py-2.5 px-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-200 transition-colors flex items-center justify-center gap-2"
+                    onClick={() => setAboutText("Hey there! I am Michael Mwabonje Ringa, an East African photographer based in Malindi specialising in hospitality, Wedding, portraits, and documentary visual storytelling. My work is heavily inspired by the coastal beauty of Kenya and the intimate stories of the people who inhabit it.\n\nFor me, photography is more than just clicking a button; it is about preserving fleeting moments, translating emotions into visuals, and crafting narratives that transcend time.\n\nWhether I'm shooting an elegant property or directing a visual project, my focus remains on authenticity, natural light, and elegant composition.\n\nAvailable for travel. Let's create something beautiful together.")}
+                    className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 transition-colors inline-flex items-center gap-1"
                   >
-                    <ImageIcon className="w-4 h-4" />
-                    <span>Upload New Portrait</span>
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset</span>
                   </button>
                 </div>
-
-                {/* Narrative Text Column */}
-                <div className="md:col-span-2 flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                      Narrative Biography Paragraphs
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setAboutText("Hey there! I am Michael Mwabonje Ringa, an East African photographer based in Malindi specialising in hospitality, Wedding, portraits, and documentary visual storytelling. My work is heavily inspired by the coastal beauty of Kenya and the intimate stories of the people who inhabit it.\n\nFor me, photography is more than just clicking a button; it is about preserving fleeting moments, translating emotions into visuals, and crafting narratives that transcend time.\n\nWhether I'm shooting an elegant property or directing a visual project, my focus remains on authenticity, natural light, and elegant composition.\n\nAvailable for travel. Let's create something beautiful together.")}
-                      className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 transition-colors inline-flex items-center gap-1"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Reset</span>
-                    </button>
-                  </div>
-                  <textarea
-                    rows={12}
-                    value={aboutText}
-                    onChange={(e) => setAboutText(e.target.value)}
-                    className="w-full flex-1 min-h-[300px] px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-slate-900 dark:focus:ring-white outline-none transition-all resize-y text-sm leading-relaxed text-slate-900 dark:text-slate-100"
-                    placeholder="Enter your biography text here (separate paragraphs with empty lines)..."
-                  />
-                  <p className="text-xs text-slate-400 dark:text-slate-500">
-                    The portrait photo card on the About page will automatically match the height of these narrative paragraphs.
-                  </p>
-                </div>
+                <textarea
+                  rows={10}
+                  value={aboutText}
+                  onChange={(e) => setAboutText(e.target.value)}
+                  className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-slate-900 dark:focus:ring-white outline-none transition-all resize-y text-sm leading-relaxed text-slate-900 dark:text-slate-100"
+                  placeholder="Enter your biography text here (separate paragraphs with empty lines)..."
+                />
+                <p className="text-xs text-slate-400 dark:text-slate-500">
+                  Portrait 01 on the About page automatically matches the height of these narrative paragraphs.
+                </p>
               </div>
             </div>
           )}

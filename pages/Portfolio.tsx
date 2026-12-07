@@ -9,7 +9,7 @@ import { REAL_HERO_IMAGE_URL } from '../utils/portfolioImages';
 import { SEO } from '../components/SEO';
 import { STATIC_PAGE_SEO } from '../utils/seo';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { formatWhatsappUrl } from '../components/AboutSettingsModal';
+import { formatWhatsappUrl, resolveAboutImages } from '../components/AboutSettingsModal';
 import { PublicHeader } from '../components/PublicHeader';
 import { ProgressiveImage } from '../components/ProgressiveImage';
 import { LocationShowcaseHub } from '../components/LocationShowcaseHub';
@@ -245,15 +245,32 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
           : null) || rawGalleries.find(g => g.client_name === '__ABOUT__' || g.category === 'ABOUT');
 
         if (aboutGal) {
-          const { data: aboutFiles } = await supabase
+          const { data: aboutFiles, error: aboutFilesError } = await supabase
             .from('files')
-            .select('file_url')
+            .select('id, file_url, file_path, created_at')
             .eq('gallery_id', aboutGal.id)
             .neq('file_path', 'GALLERY_PASSWORD')
-            .order('created_at', { ascending: false })
-            .limit(1);
-          if (aboutFiles && aboutFiles.length > 0 && aboutFiles[0].file_url) {
-            setAboutGallery({ ...aboutGal, coverUrl: aboutFiles[0].file_url, baseCategory: 'ABOUT' });
+            .order('created_at', { ascending: false });
+
+          let parsedAboutTitle: any = null;
+          if (aboutGal.title) {
+            try {
+              parsedAboutTitle = JSON.parse(aboutGal.title);
+            } catch {}
+          }
+
+          const resolvedAboutSlots = resolveAboutImages(
+            parsedAboutTitle?.aboutImages,
+            aboutFiles,
+            !aboutFilesError
+          );
+          const leadAboutUrl =
+            resolvedAboutSlots[0]?.url ||
+            resolvedAboutSlots.find((s) => Boolean(s?.url))?.url ||
+            aboutFiles?.[0]?.file_url;
+
+          if (leadAboutUrl) {
+            setAboutGallery({ ...aboutGal, coverUrl: leadAboutUrl, baseCategory: 'ABOUT' });
           }
         }
 

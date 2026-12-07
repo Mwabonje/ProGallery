@@ -19,10 +19,14 @@ import { CANONICAL_ORIGIN, STATIC_PAGE_SEO } from '../utils/seo';
 import { getOptimizedImageUrl, rewriteUrlToR2 } from '../utils/formatters';
 import { REAL_ABOUT_IMAGE_URL } from '../utils/portfolioImages';
 import { 
+  AboutImageSlot,
   DisciplineItem, 
   EthosPillar,
   CustomAboutSection,
   isColorDark,
+  resolveAboutImages,
+  resolveCachedAboutImages,
+  buildAboutPortraitAltText,
   DEFAULT_PAGE_HEADER_TITLE,
   DEFAULT_PAGE_HEADER_SUBTITLE,
   DEFAULT_BIO_QUOTE,
@@ -76,6 +80,13 @@ export const About: React.FC = () => {
   };
 
   const cached = getCachedPayload();
+  const cachedImage = (() => {
+    try {
+      return localStorage.getItem('mwabonje_about_image');
+    } catch {
+      return null;
+    }
+  })();
 
   // Top Page Header states
   const [pageHeaderTitle, setPageHeaderTitle] = useState<string>(
@@ -92,15 +103,9 @@ export const About: React.FC = () => {
   const [aboutText, setAboutText] = useState<string>(
     cached?.bioText || ''
   );
-  const [aboutImage, setAboutImage] = useState<string>(() => {
-    try {
-      const cachedImg = localStorage.getItem('mwabonje_about_image');
-      if (cachedImg && !cachedImg.includes('mwabonje_portrait.jpg')) {
-        return cachedImg;
-      }
-    } catch {}
-    return REAL_ABOUT_IMAGE_URL;
-  });
+  const [aboutImages, setAboutImages] = useState<(AboutImageSlot | null)[]>(() =>
+    resolveCachedAboutImages(cached, cachedImage)
+  );
 
   // Placard states
   const [placardName, setPlacardName] = useState<string>(
@@ -232,13 +237,15 @@ export const About: React.FC = () => {
             }
           }
 
-          // Fetch About payload & image
+          // Fetch About payload & images
           const aboutGal = rawGalleries.find(g => g.client_name === '__ABOUT__' || g.category === 'ABOUT');
           if (aboutGal) {
+            let parsedAboutPayload: any = null;
             if (aboutGal.title) {
               try {
                 const parsed = JSON.parse(aboutGal.title);
                 if (parsed && typeof parsed === 'object') {
+                  parsedAboutPayload = parsed;
                   if (parsed.pageHeaderTitle) setPageHeaderTitle(parsed.pageHeaderTitle);
                   if (parsed.pageHeaderSubtitle) setPageHeaderSubtitle(parsed.pageHeaderSubtitle);
 
@@ -296,19 +303,30 @@ export const About: React.FC = () => {
               }
             }
 
-            const { data: aboutFiles } = await supabase
+            const { data: aboutFiles, error: aboutFilesError } = await supabase
               .from('files')
-              .select('file_url')
+              .select('id, file_url, file_path, created_at')
               .eq('gallery_id', aboutGal.id)
               .neq('file_path', 'GALLERY_PASSWORD')
-              .order('created_at', { ascending: false })
-              .limit(1);
+              .order('created_at', { ascending: false });
 
-            if (isMounted && aboutFiles && aboutFiles.length > 0 && aboutFiles[0].file_url) {
-              const fetchedUrl = aboutFiles[0].file_url;
-              setAboutImage(fetchedUrl);
+            if (isMounted) {
+              const resolvedSlots = resolveAboutImages(
+                parsedAboutPayload?.aboutImages,
+                aboutFiles,
+                !aboutFilesError
+              );
+              setAboutImages(resolvedSlots);
               try {
-                localStorage.setItem('mwabonje_about_image', fetchedUrl);
+                const leadUrl =
+                  resolvedSlots[0]?.url ||
+                  resolvedSlots.find((s) => Boolean(s?.url))?.url ||
+                  '';
+                if (leadUrl) {
+                  localStorage.setItem('mwabonje_about_image', leadUrl);
+                } else {
+                  localStorage.removeItem('mwabonje_about_image');
+                }
               } catch {}
             }
           }
@@ -338,7 +356,10 @@ export const About: React.FC = () => {
     ? aboutText.split('\n').filter(p => p.trim().length > 0)
     : defaultBio;
 
-  const displayImage = aboutImage || REAL_ABOUT_IMAGE_URL;
+  const validAboutImages = aboutImages.filter(
+    (slot): slot is AboutImageSlot => Boolean(slot && slot.url)
+  );
+  const displayImage = validAboutImages[0]?.url || REAL_ABOUT_IMAGE_URL;
 
   const renderPillarIcon = (icon: string) => {
     switch (icon) {
@@ -507,6 +528,48 @@ export const About: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Editorial Portrait Series (shown when 2+ personal photographs exist; omitted for single legacy portrait) */}
+        {validAboutImages.length >= 2 && (
+          <section
+            aria-label={`${placardName} portrait gallery`}
+            className="mt-12 sm:mt-16 md:mt-20 pt-8 sm:pt-12 border-t border-slate-200/80 dark:border-slate-800"
+          >
+            <div
+              className={
+                validAboutImages.length === 2
+                  ? 'grid grid-cols-2 gap-4 sm:gap-6 md:gap-8 max-w-3xl mx-auto'
+                  : validAboutImages.length === 3
+                    ? 'grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6 md:gap-8'
+                    : 'grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 md:gap-8'
+              }
+            >
+              {validAboutImages.map((slot, idx) => (
+                <figure
+                  key={slot.fileId || slot.filePath || `${slot.url}-${idx}`}
+                  className="group relative aspect-[4/5] overflow-hidden rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm"
+                >
+                  <img
+                    src={getOptimizedImageUrl(slot.url, 720, 900, 88)}
+                    alt={buildAboutPortraitAltText(slot, idx, validAboutImages.length, placardName)}
+                    loading="lazy"
+                    decoding="async"
+                    width={720}
+                    height={900}
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      if (!target.dataset.retried) {
+                        target.dataset.retried = 'true';
+                        target.src = rewriteUrlToR2(slot.url) || slot.url;
+                      }
+                    }}
+                    className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                  />
+                </figure>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Section: Creative Disciplines / Areas of Practice (Conditional if enabled and has items) */}
         {showDisciplinesSection && disciplines.length > 0 && (
