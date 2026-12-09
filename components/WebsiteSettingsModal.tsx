@@ -282,7 +282,7 @@ export const WebsiteSettingsModal: React.FC<WebsiteSettingsModalProps> = ({
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>Studio Offerings</span>
+            <span>Photography Services</span>
           </button>
 
           <button
@@ -799,7 +799,7 @@ export const WebsiteSettingsModal: React.FC<WebsiteSettingsModalProps> = ({
           </div>
         )}
 
-        {/* Tab 2: Studio Offerings / Services Section */}
+        {/* Tab 2: Photography Services Section */}
         {mainTab === 'services' && (
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
             <ServicesSettingsManager

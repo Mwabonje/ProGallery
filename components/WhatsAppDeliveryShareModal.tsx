@@ -122,7 +122,7 @@ export const WhatsAppDeliveryShareModal: React.FC<WhatsAppDeliveryShareModalProp
         break;
       case 'commercial':
         greetingLine = `Hi ${nameGreeting},`;
-        introLine = `Your finished deliverables for *${cleanTitle}* are now live in your private studio portal${photosCountText}.`;
+        introLine = `Your finished deliverables for *${cleanTitle}* are now live in your private client portal${photosCountText}.`;
         closingLine = `Thank you for the wonderful collaboration. Feel free to reach out if you need additional exports or crop ratios.`;
         break;
       case 'bride':
@@ -173,7 +173,7 @@ export const WhatsAppDeliveryShareModal: React.FC<WhatsAppDeliveryShareModalProp
     lines.push('');
     lines.push(`Warm regards,`);
     lines.push(`*Michael Mwabonje Ringa*`);
-    lines.push(`Mwabonje Studio · Malindi & Kenya Coast`);
+    lines.push(`Mwabonje Photography · Malindi & Kenyan Coast`);
 
     return lines.join('\n');
   };

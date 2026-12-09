@@ -129,7 +129,7 @@ export const DestinationAvailabilityChecker: React.FC<DestinationAvailabilityChe
             </h2>
 
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 font-light leading-relaxed max-w-xl mx-auto">
-              Planning a sun-drenched wedding, oceanfront villa campaign, or private lifestyle session along Kenya’s coastline? Select your details below to check dates and connect with the studio immediately.
+              Planning coastal portraits, a couple photoshoot, destination wedding, hospitality campaign, or short film along Kenya’s coastline? Select your details below to check dates and connect with Mwabonje Photography directly.
             </p>
           </div>
         </header>
@@ -455,7 +455,7 @@ export const DestinationAvailabilityChecker: React.FC<DestinationAvailabilityChe
               <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-3.5 border-b border-slate-900/[0.08] dark:border-white/[0.08]">
                 <div>
                   <span className="text-[10.5px] font-sans font-semibold uppercase tracking-[0.22em] text-emerald-800 dark:text-emerald-400 block">
-                    Studio Light &amp; Season Notes
+                    Lighting &amp; Season Notes
                   </span>
                   <h4 className="font-serif text-xl sm:text-2xl font-normal text-slate-900 dark:text-white mt-0.5">
                     Photographing in {currentDestination.name}
@@ -492,7 +492,7 @@ export const DestinationAvailabilityChecker: React.FC<DestinationAvailabilityChe
 
           {/* Step 4: Personalised Availability Summary & Direct Enquiry Actions */}
           <section
-            aria-label="Enquiry summary and studio contact"
+            aria-label="Enquiry summary and photographer contact"
             className="rounded-xl bg-[#E7DFD0]/90 dark:bg-[#151c28] border border-slate-900/12 dark:border-white/10 p-4 sm:p-7"
           >
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
@@ -534,7 +534,7 @@ export const DestinationAvailabilityChecker: React.FC<DestinationAvailabilityChe
                 </dl>
 
                 <p className="text-xs text-slate-600 dark:text-slate-400 font-light">
-                  Direct consultation with {brandName} Studio — confirm date openness and receive tailored photography packages.
+                  Direct consultation with {brandName.toLowerCase().includes('photography') ? brandName : `${brandName} Photography`} — confirm date openness and receive tailored photography packages.
                 </p>
               </div>
 

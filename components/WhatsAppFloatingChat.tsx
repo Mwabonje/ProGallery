@@ -28,24 +28,29 @@ interface QuickInquiryOption {
 
 const QUICK_INQUIRIES: QuickInquiryOption[] = [
   {
-    label: 'Wedding Photography',
-    icon: '💍',
-    message: 'Hi Mwabonje! I would love to check your availability and package details for our upcoming wedding.'
-  },
-  {
-    label: 'Hospitality & Resort Shoot',
-    icon: '🏨',
-    message: 'Hello Mwabonje, I would like to inquire about photography and film for a luxury villa/hospitality property.'
-  },
-  {
-    label: 'Portraits & Lifestyle',
+    label: 'Portrait & Lifestyle Photography',
     icon: '📸',
-    message: 'Hi Mwabonje! I am interested in booking a portrait / lifestyle photography session with you.'
+    message: 'Hi Mwabonje! I am interested in booking a portrait or lifestyle photography session with you.'
   },
   {
-    label: 'General Inquiry',
+    label: 'Couple Portraits & Love Stories',
     icon: '✨',
-    message: 'Hello Mwabonje! I came across your portfolio and wanted to ask a few questions about your services.'
+    message: 'Hi Mwabonje! I would love to inquire about a couple photoshoot or engagement session along the Kenyan coast.'
+  },
+  {
+    label: 'Weddings & Elopements',
+    icon: '💍',
+    message: 'Hi Mwabonje! I would love to check your availability and package details for our upcoming wedding or elopement.'
+  },
+  {
+    label: 'Hospitality & Architectural Shoot',
+    icon: '🏨',
+    message: 'Hello Mwabonje, I would like to inquire about hospitality or architectural photography and film for a property.'
+  },
+  {
+    label: 'Cinematic Film & General Inquiry',
+    icon: '🎬',
+    message: 'Hello Mwabonje! I came across your portfolio and wanted to ask about a cinematic film or visual storytelling project.'
   }
 ];
 
@@ -67,7 +72,7 @@ export const WhatsAppFloatingChat: React.FC = () => {
     location.pathname.startsWith('/login') ||
     location.pathname.startsWith('/gallery/');
 
-  // Fetch studio settings for dynamic WhatsApp link and studio name
+  // Fetch settings for dynamic WhatsApp link and brand name
   useEffect(() => {
     const fetchSettings = async () => {
       try {
@@ -154,14 +159,14 @@ export const WhatsAppFloatingChat: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-semibold text-sm text-white tracking-wide flex items-center gap-1.5">
-                    {brandName} Studio
+                    {brandName.toLowerCase().includes('photography') ? brandName : `${brandName} Photography`}
                     <span className="text-[10px] font-normal px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/50">
                       Official
                     </span>
                   </h3>
                   <p className="text-[11px] text-slate-300 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#25D366] animate-pulse" />
-                    Direct Studio Chat · Malindi, Kenya
+                    Independent Photographer · Malindi, Kenya
                   </p>
                 </div>
               </div>
@@ -178,7 +183,7 @@ export const WhatsAppFloatingChat: React.FC = () => {
 
           {/* Chat Body */}
           <div className="p-4 bg-slate-50 dark:bg-[#0e141e] space-y-3.5 max-h-[420px] overflow-y-auto">
-            {/* Studio Greeting Bubble */}
+            {/* Greeting Bubble */}
             <div className="flex gap-2.5 items-start">
               <div className="w-7 h-7 rounded-full bg-slate-800 text-white flex-shrink-0 flex items-center justify-center text-xs font-semibold">
                 M
@@ -188,7 +193,7 @@ export const WhatsAppFloatingChat: React.FC = () => {
                   Hello &amp; Karibu! 👋
                 </p>
                 <p>
-                  Planning a wedding, luxury villa shoot, or lifestyle portraits across Malindi, Watamu, or Lamu?
+                  Planning portraits, a couple photoshoot, wedding, hospitality shoot, or short film across Malindi, Watamu, or Lamu?
                 </p>
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   Tap a quick inquiry below or type a message to chat directly on WhatsApp:

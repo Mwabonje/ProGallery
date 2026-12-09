@@ -197,47 +197,101 @@ export const buildAboutPortraitAltText = (
 };
 
 export const DEFAULT_PAGE_HEADER_TITLE = 'Michael Mwabonje Ringa';
-export const DEFAULT_PAGE_HEADER_SUBTITLE = 'Visual storyteller and lifestyle photographer capturing the authentic warmth, architectural quiet, and coastal narratives of East Africa.';
+export const DEFAULT_PAGE_HEADER_SUBTITLE = 'Independent photographer and visual storyteller capturing coastal portraits, couple love stories, destination weddings, hospitality architecture, and cinematic films across East Africa.';
 
 export const DEFAULT_BIO_QUOTE = 'Photography is more than clicking a button; it is about preserving fleeting moments and crafting narratives that transcend time.';
 
 export const DEFAULT_PLACARD_NAME = 'Michael Mwabonje Ringa';
-export const DEFAULT_PLACARD_ROLE = 'Photographer & Filmmaker';
+export const DEFAULT_PLACARD_ROLE = 'Independent Photographer & Filmmaker';
 export const DEFAULT_PLACARD_BASE = 'Malindi & Coast, Kenya';
 export const DEFAULT_PLACARD_AVAILABILITY = 'Kenya & Worldwide Travel';
-export const DEFAULT_PLACARD_FOCUS = 'Hospitality, Lifestyle, Portraits';
+export const DEFAULT_PLACARD_FOCUS = 'Portraits, Couples, Weddings, Hospitality & Film';
 export const DEFAULT_PLACARD_BUTTON_TEXT = 'Inquire for Commissions';
 
 export const DEFAULT_DISCIPLINES_EYEBROW = 'AREAS OF PRACTICE';
 export const DEFAULT_DISCIPLINES_TITLE = 'Creative Disciplines';
-export const DEFAULT_DISCIPLINES_SUBTITLE = 'Intentional visual storytelling tailored to editorial publications, private commissions, and luxury hospitality.';
+export const DEFAULT_DISCIPLINES_SUBTITLE = 'Intentional photography and visual storytelling tailored to individuals, couples, celebrations, and hospitality brands across Kenya.';
 
 export const DEFAULT_DISCIPLINES: DisciplineItem[] = [
   {
     id: '1',
     number: '01',
-    title: 'Hospitality & Architecture',
-    description: 'Capturing boutique hotels, coastal private villas, safari camps, and interior architecture with natural ambient light.',
+    title: 'Portrait & Lifestyle Photography',
+    description: 'Personal branding, individual portraits, editorial portraits and documentary lifestyle sessions shaped by coastal light in Malindi, Watamu and Lamu.',
   },
   {
     id: '2',
     number: '02',
-    title: 'Lifestyle & Portraits',
-    description: 'Natural-light portraiture, commercial brand storytelling, and emotive human narratives that celebrate genuine coastal culture.',
+    title: 'Couple Portraits & Love Stories',
+    description: 'Standalone engagement sessions, anniversary portraits, romantic photoshoots and intimate couple experiences along the Kenyan coast.',
   },
   {
     id: '3',
     number: '03',
-    title: 'Weddings & Intimacy',
-    description: 'Documentary, unscripted coverage of destination unions along the Kenyan coast, preserving raw emotions and joyful celebrations.',
+    title: 'Weddings & Elopements',
+    description: 'Documentary coverage of destination weddings and intimate coastal ceremonies across Kenya, preserving raw emotions and joyful celebrations.',
   },
   {
     id: '4',
     number: '04',
-    title: 'Cinematic Film & Visual Reels',
-    description: 'Short-form cinematic film reels, brand mini-documentaries, and motion visual narratives documenting coastal heritage.',
+    title: 'Hospitality & Architectural Photography',
+    description: 'Editorial imagery for boutique hotels, coastal private villas, safari resorts, interiors and architectural spaces with natural ambient light.',
+  },
+  {
+    id: '5',
+    number: '05',
+    title: 'Cinematic Films & Visual Storytelling',
+    description: 'Short films, brand films, hospitality films and documentary-style visual content capturing movement, atmosphere and coastal heritage.',
   },
 ];
+
+export const DEFAULT_BIO_TEXT =
+  "Hey there! I am Michael Mwabonje Ringa, an independent East African photographer and visual storyteller based in Malindi, specialising in portraits, couple photography, destination weddings, hospitality architecture, and cinematic films. My work is heavily inspired by the coastal beauty of Kenya and the intimate stories of the people who inhabit it.\n\nFor me, photography is more than just clicking a button; it is about preserving fleeting moments, translating emotions into visuals, and crafting narratives that transcend time.\n\nWhether I'm shooting an elegant property or directing a visual project, my focus remains on authenticity, natural light, and elegant composition.\n\nAvailable for travel. Let's create something beautiful together.";
+
+// Only complete, positively identified untouched legacy discipline sets (matching all fields)
+// may be auto-upgraded. Title-only matching is intentionally excluded so customised
+// descriptions, numbering, IDs, or extra fields are never silently overwritten.
+const LEGACY_DEFAULT_DISCIPLINES: ReadonlyArray<ReadonlyArray<DisciplineItem>> = [];
+
+const DISCIPLINE_KNOWN_KEYS = new Set(['id', 'number', 'title', 'description']);
+
+const isExactLegacyDisciplineItem = (
+  item: unknown,
+  expected: DisciplineItem
+): boolean => {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return false;
+  }
+  const record = item as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.some((key) => !DISCIPLINE_KNOWN_KEYS.has(key))) {
+    return false;
+  }
+  return (
+    record.id === expected.id &&
+    record.number === expected.number &&
+    record.title === expected.title &&
+    record.description === expected.description
+  );
+};
+
+export const isLegacyDefaultDisciplines = (raw?: unknown): boolean => {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return false;
+  }
+  return LEGACY_DEFAULT_DISCIPLINES.some(
+    (legacySet) =>
+      raw.length === legacySet.length &&
+      raw.every((item, idx) => isExactLegacyDisciplineItem(item, legacySet[idx]))
+  );
+};
+
+export const resolveAboutDisciplines = (raw?: unknown): DisciplineItem[] => {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return DEFAULT_DISCIPLINES;
+  }
+  return isLegacyDefaultDisciplines(raw) ? DEFAULT_DISCIPLINES : (raw as DisciplineItem[]);
+};
 
 export const DEFAULT_ETHOS_EYEBROW = 'Ethos & Approach';
 export const DEFAULT_ETHOS_TITLE = 'How I See Through the Lens';
@@ -576,6 +630,7 @@ export const AboutSettingsModal = ({
   // Auto-save setup
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const lastSavedPayloadRef = useRef<string>('');
+  const extraPayloadFieldsRef = useRef<Record<string, unknown>>({});
   const slotFileInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const syncLocalAboutCaches = (payloadJson: string, slots: (AboutImageSlot | null)[]) => {
@@ -591,6 +646,11 @@ export const AboutSettingsModal = ({
   };
 
   useEffect(() => {
+    let isMounted = true;
+    setLoading(true);
+    lastSavedPayloadRef.current = '';
+    extraPayloadFieldsRef.current = {};
+
     const init = async () => {
       try {
         const { data, error } = await supabase
@@ -602,6 +662,7 @@ export const AboutSettingsModal = ({
           .limit(1);
 
         if (error) throw error;
+        if (!isMounted) return;
 
         if (data && data.length > 0) {
           const gal = data[0];
@@ -611,20 +672,62 @@ export const AboutSettingsModal = ({
           if (gal.title) {
             try {
               const parsed = JSON.parse(gal.title);
-              if (parsed && typeof parsed === 'object') {
+              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
                 parsedPayload = parsed;
-                if (parsed.pageHeaderTitle) setPageHeaderTitle(parsed.pageHeaderTitle);
-                if (parsed.pageHeaderSubtitle) setPageHeaderSubtitle(parsed.pageHeaderSubtitle);
+                const knownKeys = new Set([
+                  'pageHeaderTitle',
+                  'pageHeaderSubtitle',
+                  'bioQuote',
+                  'bioText',
+                  'aboutImages',
+                  'placardName',
+                  'placardRole',
+                  'placardBase',
+                  'placardAvailability',
+                  'placardFocus',
+                  'placardButtonText',
+                  'showDisciplinesSection',
+                  'showEthosSection',
+                  'showInquiriesSection',
+                  'disciplinesCardBg',
+                  'disciplinesCardBgColor',
+                  'ethosCardBg',
+                  'ethosCardBgColor',
+                  'disciplinesEyebrow',
+                  'disciplinesTitle',
+                  'disciplinesSubtitle',
+                  'disciplines',
+                  'ethosEyebrow',
+                  'ethosTitle',
+                  'ethosPillars',
+                  'customSections',
+                  'inquiriesEyebrow',
+                  'inquiriesTitle',
+                  'inquiriesSubtitle',
+                  'inquiriesWhatsappLabel',
+                  'inquiriesWhatsappLink',
+                  'inquiriesEmailLabel',
+                ]);
+                const preservedExtras: Record<string, unknown> = {};
+                for (const [k, v] of Object.entries(parsed)) {
+                  if (!knownKeys.has(k)) {
+                    preservedExtras[k] = v;
+                  }
+                }
+                extraPayloadFieldsRef.current = preservedExtras;
 
-                if (parsed.bioQuote) setBioQuote(parsed.bioQuote);
-                if (parsed.bioText) setAboutText(parsed.bioText);
+                if (typeof parsed.pageHeaderTitle === 'string' && parsed.pageHeaderTitle) setPageHeaderTitle(parsed.pageHeaderTitle);
+                if (typeof parsed.pageHeaderSubtitle === 'string') setPageHeaderSubtitle(parsed.pageHeaderSubtitle);
 
-                if (parsed.placardName) setPlacardName(parsed.placardName);
-                if (parsed.placardRole) setPlacardRole(parsed.placardRole);
-                if (parsed.placardBase) setPlacardBase(parsed.placardBase);
-                if (parsed.placardAvailability) setPlacardAvailability(parsed.placardAvailability);
-                if (parsed.placardFocus) setPlacardFocus(parsed.placardFocus);
-                if (parsed.placardButtonText) setPlacardButtonText(parsed.placardButtonText);
+                if (typeof parsed.bioQuote === 'string') setBioQuote(parsed.bioQuote);
+                if (typeof parsed.bioText === 'string') setAboutText(parsed.bioText);
+
+                if (typeof parsed.placardName === 'string' && parsed.placardName) setPlacardName(parsed.placardName);
+                if (typeof parsed.placardRole === 'string') setPlacardRole(parsed.placardRole);
+                if (typeof parsed.placardBase === 'string') setPlacardBase(parsed.placardBase);
+                if (typeof parsed.placardAvailability === 'string') setPlacardAvailability(parsed.placardAvailability);
+                if (typeof parsed.placardFocus === 'string') setPlacardFocus(parsed.placardFocus);
+                if (typeof parsed.placardButtonText === 'string') setPlacardButtonText(parsed.placardButtonText);
 
                 if (parsed.showDisciplinesSection !== undefined) setShowDisciplinesSection(parsed.showDisciplinesSection);
                 if (parsed.showEthosSection !== undefined) setShowEthosSection(parsed.showEthosSection);
@@ -635,15 +738,15 @@ export const AboutSettingsModal = ({
                 if (parsed.ethosCardBg !== undefined) setEthosCardBg(parsed.ethosCardBg);
                 if (parsed.ethosCardBgColor) setEthosCardBgColor(parsed.ethosCardBgColor);
 
-                if (parsed.disciplinesEyebrow) setDisciplinesEyebrow(parsed.disciplinesEyebrow);
-                if (parsed.disciplinesTitle) setDisciplinesTitle(parsed.disciplinesTitle);
-                if (parsed.disciplinesSubtitle !== undefined) setDisciplinesSubtitle(parsed.disciplinesSubtitle);
+                if (typeof parsed.disciplinesEyebrow === 'string') setDisciplinesEyebrow(parsed.disciplinesEyebrow);
+                if (typeof parsed.disciplinesTitle === 'string') setDisciplinesTitle(parsed.disciplinesTitle);
+                if (typeof parsed.disciplinesSubtitle === 'string') setDisciplinesSubtitle(parsed.disciplinesSubtitle);
                 if (Array.isArray(parsed.disciplines)) {
-                  setDisciplines(parsed.disciplines);
+                  setDisciplines(resolveAboutDisciplines(parsed.disciplines));
                 }
 
-                if (parsed.ethosEyebrow) setEthosEyebrow(parsed.ethosEyebrow);
-                if (parsed.ethosTitle) setEthosTitle(parsed.ethosTitle);
+                if (typeof parsed.ethosEyebrow === 'string') setEthosEyebrow(parsed.ethosEyebrow);
+                if (typeof parsed.ethosTitle === 'string') setEthosTitle(parsed.ethosTitle);
                 if (Array.isArray(parsed.ethosPillars)) {
                   setEthosPillars(parsed.ethosPillars);
                 }
@@ -652,12 +755,12 @@ export const AboutSettingsModal = ({
                   setCustomSections(parsed.customSections);
                 }
 
-                if (parsed.inquiriesEyebrow) setInquiriesEyebrow(parsed.inquiriesEyebrow);
-                if (parsed.inquiriesTitle) setInquiriesTitle(parsed.inquiriesTitle);
-                if (parsed.inquiriesSubtitle) setInquiriesSubtitle(parsed.inquiriesSubtitle);
-                if (parsed.inquiriesWhatsappLabel) setInquiriesWhatsappLabel(parsed.inquiriesWhatsappLabel);
-                if (parsed.inquiriesWhatsappLink) setInquiriesWhatsappLink(parsed.inquiriesWhatsappLink);
-                if (parsed.inquiriesEmailLabel) setInquiriesEmailLabel(parsed.inquiriesEmailLabel);
+                if (typeof parsed.inquiriesEyebrow === 'string') setInquiriesEyebrow(parsed.inquiriesEyebrow);
+                if (typeof parsed.inquiriesTitle === 'string') setInquiriesTitle(parsed.inquiriesTitle);
+                if (typeof parsed.inquiriesSubtitle === 'string') setInquiriesSubtitle(parsed.inquiriesSubtitle);
+                if (typeof parsed.inquiriesWhatsappLabel === 'string') setInquiriesWhatsappLabel(parsed.inquiriesWhatsappLabel);
+                if (typeof parsed.inquiriesWhatsappLink === 'string') setInquiriesWhatsappLink(parsed.inquiriesWhatsappLink);
+                if (typeof parsed.inquiriesEmailLabel === 'string') setInquiriesEmailLabel(parsed.inquiriesEmailLabel);
               } else {
                 setAboutText(gal.title);
               }
@@ -672,6 +775,8 @@ export const AboutSettingsModal = ({
             .eq('gallery_id', gal.id)
             .neq('file_path', 'GALLERY_PASSWORD')
             .order('created_at', { ascending: false });
+
+          if (!isMounted) return;
 
           const resolvedSlots = resolveAboutImages(
             parsedPayload?.aboutImages,
@@ -689,11 +794,12 @@ export const AboutSettingsModal = ({
           } catch {}
         } else {
           // Initialize default ABOUT row in Supabase
+          setAboutText(DEFAULT_BIO_TEXT);
           const defaultPayload = JSON.stringify({
             pageHeaderTitle: DEFAULT_PAGE_HEADER_TITLE,
             pageHeaderSubtitle: DEFAULT_PAGE_HEADER_SUBTITLE,
             bioQuote: DEFAULT_BIO_QUOTE,
-            bioText: "Hey there! I am Michael Mwabonje Ringa, an East African photographer based in Malindi specialising in hospitality, Wedding, portraits, and documentary visual storytelling. My work is heavily inspired by the coastal beauty of Kenya and the intimate stories of the people who inhabit it.\n\nFor me, photography is more than just clicking a button; it is about preserving fleeting moments, translating emotions into visuals, and crafting narratives that transcend time.\n\nWhether I'm shooting an elegant property or directing a visual project, my focus remains on authenticity, natural light, and elegant composition.\n\nAvailable for travel. Let's create something beautiful together.",
+            bioText: DEFAULT_BIO_TEXT,
             aboutImages: createEmptyAboutImageSlots(),
             placardName: DEFAULT_PLACARD_NAME,
             placardRole: DEFAULT_PLACARD_ROLE,
@@ -737,21 +843,30 @@ export const AboutSettingsModal = ({
             .single();
 
           if (insertErr) throw insertErr;
+          if (!isMounted) return;
           setGalleryId(newGal.id);
           lastSavedPayloadRef.current = defaultPayload;
         }
       } catch (err: any) {
-        toast.error('Failed to load About settings: ' + err.message);
+        if (isMounted) {
+          toast.error('Failed to load About settings: ' + err.message);
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
     init();
+    return () => {
+      isMounted = false;
+    };
   }, [userId]);
 
-  // Serialized payload builder so aboutImages is preserved across auto-save and manual save
+  // Serialized payload builder so aboutImages and custom keys are preserved across auto-save and manual save
   const buildPayloadJson = (slotsOverride: (AboutImageSlot | null)[] = aboutImages) =>
     JSON.stringify({
+      ...extraPayloadFieldsRef.current,
       pageHeaderTitle,
       pageHeaderSubtitle,
       bioQuote,
@@ -1730,8 +1845,8 @@ export const AboutSettingsModal = ({
                 onToggleBackground={(enabled) => setDisciplinesCardBg(enabled)}
                 bgColor={disciplinesCardBgColor}
                 onBgColorChange={(color) => setDisciplinesCardBgColor(color)}
-                previewTitle="Hospitality & Architecture"
-                previewDescription="Capturing boutique hotels, coastal private villas, safari camps, and interior architecture with natural ambient light."
+                previewTitle="Hospitality & Architectural Photography"
+                previewDescription="Editorial imagery for boutique hotels, coastal private villas, safari resorts, interiors and architectural spaces with natural ambient light."
               />
 
               {/* Cards List Header with Add Section button */}
@@ -1844,7 +1959,7 @@ export const AboutSettingsModal = ({
                             type="text"
                             value={item.title}
                             onChange={(e) => handleDisciplineChange(index, 'title', e.target.value)}
-                            placeholder="Discipline Title (e.g. Hospitality & Architecture)"
+                            placeholder="Discipline Title (e.g. Portrait & Lifestyle Photography)"
                             className="w-full px-3 py-1.5 text-sm font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-white"
                           />
                         </div>
@@ -2176,7 +2291,7 @@ export const AboutSettingsModal = ({
                   </label>
                   <button
                     type="button"
-                    onClick={() => setAboutText("Hey there! I am Michael Mwabonje Ringa, an East African photographer based in Malindi specialising in hospitality, Wedding, portraits, and documentary visual storytelling. My work is heavily inspired by the coastal beauty of Kenya and the intimate stories of the people who inhabit it.\n\nFor me, photography is more than just clicking a button; it is about preserving fleeting moments, translating emotions into visuals, and crafting narratives that transcend time.\n\nWhether I'm shooting an elegant property or directing a visual project, my focus remains on authenticity, natural light, and elegant composition.\n\nAvailable for travel. Let's create something beautiful together.")}
+                    onClick={() => setAboutText(DEFAULT_BIO_TEXT)}
                     className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 transition-colors inline-flex items-center gap-1"
                   >
                     <RotateCcw className="w-3 h-3" />
@@ -2226,7 +2341,7 @@ export const AboutSettingsModal = ({
                       type="text"
                       value={pageHeaderSubtitle}
                       onChange={(e) => setPageHeaderSubtitle(e.target.value)}
-                      placeholder="Visual storyteller and lifestyle photographer capturing the authentic warmth, architectural quiet, and coastal narratives of East Africa."
+                      placeholder="Independent photographer and visual storyteller capturing coastal portraits, couple love stories, destination weddings, hospitality architecture, and cinematic films across East Africa."
                       className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-slate-900 dark:focus:ring-white outline-none"
                     />
                   </div>
@@ -2278,7 +2393,7 @@ export const AboutSettingsModal = ({
                       type="text"
                       value={placardRole}
                       onChange={(e) => setPlacardRole(e.target.value)}
-                      placeholder="Photographer & Filmmaker"
+                      placeholder="Independent Photographer & Filmmaker"
                       className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-slate-900 outline-none"
                     />
                   </div>
@@ -2316,7 +2431,7 @@ export const AboutSettingsModal = ({
                       type="text"
                       value={placardFocus}
                       onChange={(e) => setPlacardFocus(e.target.value)}
-                      placeholder="Hospitality, Lifestyle, Portraits"
+                      placeholder="Portraits, Couples, Weddings, Hospitality & Film"
                       className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-slate-900 outline-none"
                     />
                   </div>
@@ -2442,7 +2557,7 @@ export const AboutSettingsModal = ({
                       value={inquiriesSubtitle}
                       onChange={(e) => setInquiriesSubtitle(e.target.value)}
                       rows={2}
-                      placeholder="Available for commercial hospitality briefs, editorial assignments, destination weddings..."
+                      placeholder="Available for portrait sessions, couple stories, destination weddings, hospitality commissions, and cinematic films..."
                       className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white outline-none resize-none leading-relaxed focus:ring-2 focus:ring-slate-900 dark:focus:ring-white"
                     />
                   </div>

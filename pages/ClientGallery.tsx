@@ -3483,7 +3483,7 @@ export const ClientGallery: React.FC = () => {
               Kindly note: this is an <strong>extra image</strong>. Kindly pay to access the high-res image.
             </p>
             <p className="text-xs text-slate-500 mb-6 leading-relaxed">
-              Once payment for your extra selected photo(s) is confirmed with the studio, high-resolution downloads will be unlocked immediately.
+              Once payment for your extra selected photo(s) is confirmed with Mwabonje Photography, high-resolution downloads will be unlocked immediately.
             </p>
             <div className="space-y-2.5">
               <a
@@ -3495,7 +3495,7 @@ export const ClientGallery: React.FC = () => {
                 className="w-full bg-[#2C241E] text-white py-2.5 px-4 rounded-xl font-medium hover:bg-[#1E1813] transition-colors inline-flex items-center justify-center gap-2 text-sm"
               >
                 <Send className="w-4 h-4" />
-                <span>Contact Studio to Unlock</span>
+                <span>Contact Photographer to Unlock</span>
               </a>
               <button
                 type="button"
@@ -3794,7 +3794,7 @@ export const ClientGallery: React.FC = () => {
                 MWABONJE
               </span>
               <p className="text-slate-400 text-xs tracking-wider uppercase mt-2">
-                East African Photography &amp; Film Studio
+                East African Photography &amp; Visual Storytelling
               </p>
             </div>
 

@@ -1,7 +1,15 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { supabase } from '../services/supabase';
-import { Gallery, DEFAULT_SERVICES_SECTION, ServicesSectionConfig, resolveServicesSectionConfig } from '../types';
+import {
+  Gallery,
+  DEFAULT_SERVICES_SECTION,
+  ServicesSectionConfig,
+  resolveServicesSectionConfig,
+  normalizePortfolioCategory,
+  resolveCanonicalPortfolioCategory,
+  matchesPortfolioCategory,
+} from '../types';
 import { getOptimizedImageUrl, getResponsiveImageSrcSet, rewriteUrlToR2, getCleanGalleryTitle, getCleanGalleryLocation, getParentGalleryId } from '../utils/formatters';
 import { generateSlug } from '../utils/slug';
 import { ChevronDown, Menu, X, ArrowUpRight, ArrowRight, Play, MapPin } from 'lucide-react';
@@ -156,7 +164,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
     googleReviews: DEFAULT_GOOGLE_BUSINESS_CONFIG as GoogleBusinessProfileConfig | undefined
   });
 
-  const selectedCategory = searchParams.get('category') || 'ALL';
+  const selectedCategory = resolveCanonicalPortfolioCategory(searchParams.get('category'));
   const selectedLocation = (searchParams.get('location') || 'all').toLowerCase();
   const [checkerDestinationId, setCheckerDestinationId] = useState<string>(
     selectedLocation !== 'all' ? selectedLocation : 'watamu'
@@ -368,7 +376,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
             return {
               ...gallery,
               client_name: gallery.client_name,
-              baseCategory: (gallery.category?.replace(/\s*\[(swipe|grid)\]/gi, '').trim() || '').toUpperCase(),
+              baseCategory: normalizePortfolioCategory(gallery.category),
               coverUrl: rawCover,
               coverType,
               subGalleryCount: subGalleryCountMap.get(gallery.id) || 0,
@@ -398,6 +406,10 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
   }, []);
 
   useEffect(() => {
+    if (location.hash === '#work') {
+      hasRestoredScroll.current = true;
+      return;
+    }
     if (galleries.length === 0 || hasRestoredScroll.current) return;
 
     const targetSlug = sessionStorage.getItem('portfolio_last_clicked_slug');
@@ -407,6 +419,11 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
     if (!targetSlug && !targetId && !savedScrollY) return;
 
     const performRestoration = () => {
+      if (location.hash === '#work') {
+        hasRestoredScroll.current = true;
+        return;
+      }
+
       let targetEl: HTMLElement | null = null;
       if (targetSlug) {
         targetEl = document.getElementById(`gallery-item-${targetSlug}`);
@@ -446,7 +463,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
       cancelAnimationFrame(rafId);
       clearTimeout(timerId);
     };
-  }, [galleries, loading, selectedCategory]);
+  }, [galleries, loading, selectedCategory, location.hash]);
 
   useEffect(() => {
     if (!location.hash) return;
@@ -459,8 +476,9 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
   }, [location.hash, location.search]);
 
   const handleCategorySelect = (cat: string) => {
+    hasRestoredScroll.current = true;
     const nextParams = new URLSearchParams(searchParams);
-    if (cat === 'ALL') {
+    if (normalizePortfolioCategory(cat) === 'ALL') {
       nextParams.delete('category');
     } else {
       nextParams.set('category', cat);
@@ -514,17 +532,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
 
   const categoryFiltered = selectedCategory === 'ALL'
     ? galleries
-    : galleries.filter(g => {
-        const cat = (g.baseCategory || '').toUpperCase();
-        const sel = selectedCategory.toUpperCase();
-        if (sel === 'AIRBNB' || sel === 'HOSPITALITY') {
-          return cat.includes('AIRBNB') || cat.includes('HOSPITALITY');
-        }
-        if (sel === 'PLACES') {
-          return cat.includes('PLACES');
-        }
-        return cat.includes(sel);
-      });
+    : galleries.filter(g => matchesPortfolioCategory(g.baseCategory || g.category, selectedCategory));
 
   const filteredGalleries = selectedLocation === 'all'
     ? categoryFiltered
@@ -636,7 +644,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
               Selected Works
             </h2>
             <p className="text-slate-500 dark:text-slate-400 text-sm md:text-base max-w-xl">
-              Curated architectural spaces, hospitality retreats, and intimate moments captured along East Africa&apos;s coastline.
+              Curated portraits, couple love stories, destination weddings, hospitality architecture, and short films captured along East Africa&apos;s coastline.
             </p>
           </div>
 
@@ -775,18 +783,32 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10">
+              <div
+                className={
+                  servicesConfig.services.length === 5
+                    ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-8 md:gap-10'
+                    : servicesConfig.services.length % 3 === 0
+                      ? 'grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10'
+                      : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 md:gap-10'
+                }
+              >
                 {servicesConfig.services.map((service, index) => {
                   const isInternal = service.linkUrl?.startsWith('/') && !service.linkUrl?.startsWith('//');
                   const hashIdx = isInternal ? service.linkUrl.indexOf('#') : -1;
                   const targetHashId = hashIdx !== -1 ? service.linkUrl.slice(hashIdx + 1) : '';
                   const cardLinkClassName =
                     "text-xs uppercase tracking-wider font-semibold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors inline-flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/75 dark:focus-visible:ring-amber-300/80 focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF8F5] dark:focus-visible:ring-offset-[#151c28]";
+                  const fiveCardSpanClass =
+                    servicesConfig.services.length === 5
+                      ? index < 3
+                        ? 'lg:col-span-2'
+                        : 'lg:col-span-3'
+                      : '';
 
                   return (
                     <div 
                       key={service.id || index}
-                      className="p-8 rounded-2xl bg-[#FAF8F5] dark:bg-[#151c28] border border-slate-200/70 dark:border-slate-800/80 flex flex-col justify-between transition-all hover:shadow-md"
+                      className={`p-8 rounded-2xl bg-[#FAF8F5] dark:bg-[#151c28] border border-slate-200/70 dark:border-slate-800/80 flex flex-col justify-between transition-all hover:shadow-md ${fiveCardSpanClass}`}
                     >
                       <div>
                         <span className="text-xs font-mono font-medium text-slate-400 dark:text-slate-500 block mb-3">
@@ -913,7 +935,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
               {settings.brandName}
             </span>
             <p className="text-slate-400 text-xs tracking-wider uppercase mt-2">
-              East African Photography &amp; Film Studio
+              East African Photography &amp; Visual Storytelling
             </p>
           </div>
 

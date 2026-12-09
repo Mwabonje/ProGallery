@@ -391,7 +391,7 @@ export const FAQ: React.FC = () => {
               {settings.brandName}
             </span>
             <p className="text-slate-400 text-xs tracking-wider uppercase mt-2">
-              East African Photography &amp; Film Studio
+              East African Photography &amp; Visual Storytelling
             </p>
           </div>
 

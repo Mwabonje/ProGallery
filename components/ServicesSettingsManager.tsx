@@ -123,7 +123,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
       setFullSettings(updatedSettings);
       toast.success(
         targetConfig.showSection 
-          ? 'Studio offerings updated successfully!' 
+          ? 'Photography services updated successfully!' 
           : 'Services section hidden from homepage.'
       );
     } catch (err: any) {
@@ -209,7 +209,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
     return (
       <div className="flex flex-col items-center justify-center p-12 h-64 text-slate-400">
         <Loader2 className="w-8 h-8 animate-spin mb-3 text-slate-500" />
-        <p className="text-sm font-medium">Loading studio offerings...</p>
+        <p className="text-sm font-medium">Loading photography services...</p>
       </div>
     );
   }
@@ -226,7 +226,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                  Studio Offerings &amp; Services Section
+                  Photography Services &amp; Visual Storytelling
                 </h3>
                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase ${
                   config.showSection 
@@ -237,7 +237,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Manage the three-column photography offerings, headline, descriptions, and CTA banner on your homepage.
+                Manage the photography service cards, headline, descriptions, and CTA banner on your homepage.
               </p>
             </div>
           </div>
@@ -312,7 +312,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                 type="text"
                 value={config.eyebrow}
                 onChange={(e) => setConfig({ ...config, eyebrow: e.target.value })}
-                placeholder="STUDIO OFFERINGS · MALINDI, KILIFI COUNTY & KENYAN COAST"
+                placeholder="PHOTOGRAPHY SERVICES · MALINDI, KILIFI COUNTY & KENYAN COAST"
                 className="w-full px-3.5 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 rounded-lg text-sm text-slate-900 dark:text-white focus:outline-none focus:border-slate-400"
               />
             </div>
@@ -338,7 +338,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                 value={config.subtitle}
                 onChange={(e) => setConfig({ ...config, subtitle: e.target.value })}
                 rows={3}
-                placeholder="Based in Malindi, Mwabonje Photography documents intimate weddings..."
+                placeholder="Led by independent photographer and visual storyteller Michael Mwabonje in Malindi, Mwabonje Photography offers portrait and lifestyle sessions, couple photography, destination weddings, hospitality and architectural photography, and cinematic films..."
                 className="w-full px-3.5 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-slate-400 leading-relaxed"
               />
             </div>
@@ -434,7 +434,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                       type="text"
                       value={item.title}
                       onChange={(e) => handleUpdateService(index, 'title', e.target.value)}
-                      placeholder="Portrait & Lifestyle Photography in Malindi"
+                      placeholder="Portrait & Lifestyle Photography"
                       className="w-full px-3 py-1.5 border border-slate-200 dark:border-slate-700 dark:bg-slate-800/80 rounded-lg text-sm font-serif text-slate-900 dark:text-white focus:outline-none focus:border-slate-400"
                     />
                   </div>
@@ -448,7 +448,7 @@ export const ServicesSettingsManager: React.FC<ServicesSettingsManagerProps> = (
                     value={item.description}
                     onChange={(e) => handleUpdateService(index, 'description', e.target.value)}
                     rows={2}
-                    placeholder="Personal branding, creative editorial portraits and documentary sessions..."
+                    placeholder="Portrait photography in Malindi, creating natural lifestyle portraits and personal stories across Kenya's coast."
                     className="w-full px-3 py-1.5 border border-slate-200 dark:border-slate-700 dark:bg-slate-800/80 rounded-lg text-xs leading-relaxed text-slate-800 dark:text-slate-200 focus:outline-none focus:border-slate-400"
                   />
                 </div>

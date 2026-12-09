@@ -7028,21 +7028,27 @@ export const Dashboard: React.FC = () => {
                         value={newCategory}
                         onChange={(e) => setNewCategory(e.target.value)}
                         className="w-full px-3.5 py-2.5 bg-[#FAF7F0] border border-[#E6DFC6] rounded-xl focus:border-[#B58B5C] outline-none transition-all text-xs text-[#1F1714]"
-                        placeholder="e.g. Wedding, Sports, Real Estate..."
+                        placeholder="e.g. Portraits, Couples, Wedding, Hospitality, Films..."
                         disabled={isCreating}
                       />
                       <datalist id="category-options">
                         {Array.from(new Set([
-                          "Wedding", 
-                          "Portraits", 
+                          "Portraits",
                           "Couples",
-                          "Commercial", 
-                          "Events", 
-                          "Maternity", 
-                          "Boudoir", 
+                          "Wedding",
+                          "Hospitality",
+                          "Airbnb",
+                          "Films",
+                          "Places & Portraits",
+                          "Commercial",
+                          "Events",
+                          "Maternity",
+                          "Boudoir",
                           "Fine Art",
                           "NSSF",
-                          ...galleries.map(g => g.category ? g.category.replace(/\s*\[(swipe|grid)\]/gi, '').trim() : '').filter(c => Boolean(c) && c.toUpperCase() !== 'ABOUT')
+                          ...galleries
+                            .map(g => g.category ? g.category.replace(/\s*\[(swipe|grid)\]/gi, '').trim() : '')
+                            .filter(c => Boolean(c) && !['ABOUT', 'SETTINGS', 'FAQ'].includes(c.toUpperCase()))
                         ])).map(cat => (
                           <option key={cat as string} value={cat as string} />
                         ))}

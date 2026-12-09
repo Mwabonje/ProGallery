@@ -377,7 +377,7 @@ export const FAQManagerModal: React.FC<FAQManagerModalProps> = ({
 
   // Reset all questions to default dataset
   const handleResetDefaults = async () => {
-    if (!window.confirm('Reset all questions back to the default studio FAQ? Any custom questions will be replaced.')) return;
+    if (!window.confirm('Reset all questions back to the default photography FAQ? Any custom questions will be replaced.')) return;
 
     const success = await persistFaqData(DEFAULT_FAQ_DATA);
     if (success) {
@@ -826,7 +826,7 @@ export const FAQManagerModal: React.FC<FAQManagerModalProps> = ({
             {loading ? (
               <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                 <Loader2 className="w-8 h-8 animate-spin mb-3 text-slate-400" />
-                <p className="text-xs">Loading studio FAQ items...</p>
+                <p className="text-xs">Loading FAQ items...</p>
               </div>
             ) : filteredList.length === 0 ? (
               <div className="text-center py-12 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-800/20 p-8">

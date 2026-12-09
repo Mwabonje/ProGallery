@@ -111,33 +111,49 @@ export interface ServicesSectionConfig {
 
 export const DEFAULT_SERVICES_SECTION: ServicesSectionConfig = {
   showSection: true,
-  eyebrow: "Studio Offerings · Malindi, Kilifi County & Kenyan Coast",
+  eyebrow: "Photography Services · Malindi, Kilifi County & Kenyan Coast",
   title: "Photography Services & Visual Storytelling Across the Coast",
-  subtitle: "Based in Malindi, Mwabonje Photography documents intimate weddings, architectural hospitality retreats, and authentic lifestyle portraits across Malindi, Watamu, Kilifi, and Lamu Island.",
+  subtitle: "Led by independent photographer and visual storyteller Michael Mwabonje in Malindi, Mwabonje Photography offers portrait and lifestyle sessions, couple photography, destination weddings, hospitality and architectural photography, and cinematic films across Malindi, Watamu, Kilifi, Lamu, and Kenya.",
   services: [
     {
       id: "srv-1",
       number: "01",
-      title: "Portrait & Lifestyle Photography in Malindi",
-      description: "Personal branding, creative editorial portraits and documentary sessions inspired by the landscapes, people and everyday life of Kenya's coast.",
+      title: "Portrait & Lifestyle Photography",
+      description: "Portrait photography in Malindi, creating natural lifestyle portraits and personal stories across Kenya's coast.",
       linkText: "Explore Portrait Work",
       linkUrl: "/?category=PORTRAITS#work"
     },
     {
       id: "srv-2",
       number: "02",
-      title: "Hospitality & Architectural Photography",
-      description: "Editorial photography for boutique hotels, luxury villas and architectural spaces, capturing atmosphere, design details and the character of each destination.",
-      linkText: "Explore Hospitality Work",
-      linkUrl: "/?category=AIRBNB#work"
+      title: "Couple Portraits & Love Stories",
+      description: "Couples photoshoots in Malindi, Watamu, Lamu and other beautiful coastal destinations in Kenya.",
+      linkText: "Explore Couple Portraits",
+      linkUrl: "/?category=COUPLES#work"
     },
     {
       id: "srv-3",
       number: "03",
-      title: "Wedding Photography in Malindi & Watamu",
-      description: "Documenting intimate beach ceremonies, destination weddings and coastal celebrations through natural, timeless photography.",
+      title: "Weddings & Elopements",
+      description: "Wedding and elopement photography in Malindi, Watamu, Lamu and destinations across Kenya.",
       linkText: "Explore Wedding Stories",
       linkUrl: "/?category=WEDDING#work"
+    },
+    {
+      id: "srv-4",
+      number: "04",
+      title: "Hospitality & Architectural Photography",
+      description: "Professional photography for boutique hotels, luxury villas, resorts and hospitality brands along the Kenyan coast.",
+      linkText: "Explore Hospitality Work",
+      linkUrl: "/?category=AIRBNB#work"
+    },
+    {
+      id: "srv-5",
+      number: "05",
+      title: "Cinematic Films & Visual Storytelling",
+      description: "Cinematic films for weddings, hospitality brands, couples and destination experiences across Kenya.",
+      linkText: "Explore Film Work",
+      linkUrl: "/?category=FILMS#work"
     }
   ],
   showCta: true,
@@ -147,51 +163,175 @@ export const DEFAULT_SERVICES_SECTION: ServicesSectionConfig = {
   ctaButtonLink: ""
 };
 
-const LEGACY_DEFAULT_SERVICES: Array<{ title: string; linkText: string; linkUrl: string }> = [
-  {
-    title: "Wedding Photographer in Malindi & Watamu",
-    linkText: "Wedding Guides",
-    linkUrl: "/blog"
-  },
-  {
-    title: "Hospitality & Architectural Photography",
-    linkText: "About the Studio",
-    linkUrl: "/about"
-  },
-  {
-    title: "Portrait & Lifestyle Photography in Malindi",
-    linkText: "Session FAQ",
-    linkUrl: "/faq"
-  }
+// Only complete, positively identified untouched legacy service sets (matching all fields)
+// may be auto-upgraded. Partial title/link matches are intentionally excluded so customised
+// descriptions, numbering, IDs, or extra properties are never silently overwritten.
+const LEGACY_DEFAULT_SERVICE_SETS: ReadonlyArray<ReadonlyArray<ServiceOfferingItem>> = [
+  [
+    {
+      id: "srv-1",
+      number: "01",
+      title: "Portrait & Lifestyle Photography",
+      description: "Personal branding, individual portraits, editorial portraits and documentary lifestyle sessions shaped by coastal light — serving clients seeking a portrait photographer in Malindi, Watamu and Lamu.",
+      linkText: "Explore Portrait Work",
+      linkUrl: "/?category=PORTRAITS#work"
+    },
+    {
+      id: "srv-2",
+      number: "02",
+      title: "Couple Portraits & Love Stories",
+      description: "Engagement sessions, anniversary portraits, romantic photoshoots and intimate couple experiences. Book a dedicated couple photographer in Malindi, a sunrise couple photoshoot in Watamu, or couple photography in Lamu.",
+      linkText: "Explore Couple Portraits",
+      linkUrl: "/?category=COUPLES#work"
+    },
+    {
+      id: "srv-3",
+      number: "03",
+      title: "Weddings & Elopements",
+      description: "Destination weddings, intimate beach ceremonies and unscripted coastal celebrations documented with natural light and quiet emotion by an experienced wedding photographer in Kenya.",
+      linkText: "Explore Wedding Stories",
+      linkUrl: "/?category=WEDDING#work"
+    },
+    {
+      id: "srv-4",
+      number: "04",
+      title: "Hospitality & Architectural Photography",
+      description: "Editorial imagery for boutique hotels, luxury villas, resorts and curated interiors — tailored for brands seeking a hospitality photographer in Kenya and architectural photography in Kenya.",
+      linkText: "Explore Hospitality Work",
+      linkUrl: "/?category=AIRBNB#work"
+    },
+    {
+      id: "srv-5",
+      number: "05",
+      title: "Cinematic Films & Visual Storytelling",
+      description: "Short films, brand films, hospitality motion stories and documentary-style visual content capturing movement, atmosphere and the rhythm of Kenya's coast.",
+      linkText: "Explore Film Work",
+      linkUrl: "/?category=FILMS#work"
+    }
+  ]
 ];
 
-export const isLegacyDefaultServices = (services?: ServiceOfferingItem[] | null): boolean => {
-  if (!Array.isArray(services) || services.length !== LEGACY_DEFAULT_SERVICES.length) {
+const SERVICE_ITEM_KNOWN_KEYS = new Set([
+  'id',
+  'number',
+  'title',
+  'description',
+  'linkText',
+  'linkUrl',
+]);
+
+const isExactLegacyServiceItem = (
+  item: unknown,
+  expected: ServiceOfferingItem
+): boolean => {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
     return false;
   }
-  return services.every((item, idx) => {
-    const legacy = LEGACY_DEFAULT_SERVICES[idx];
-    return (
-      item?.title === legacy.title &&
-      item?.linkText === legacy.linkText &&
-      item?.linkUrl === legacy.linkUrl
-    );
-  });
+  const record = item as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.some((key) => !SERVICE_ITEM_KNOWN_KEYS.has(key))) {
+    return false;
+  }
+  return (
+    record.id === expected.id &&
+    record.number === expected.number &&
+    record.title === expected.title &&
+    record.description === expected.description &&
+    record.linkText === expected.linkText &&
+    record.linkUrl === expected.linkUrl
+  );
+};
+
+export const isLegacyDefaultServices = (services?: ServiceOfferingItem[] | null): boolean => {
+  if (!Array.isArray(services) || services.length === 0) {
+    return false;
+  }
+  return LEGACY_DEFAULT_SERVICE_SETS.some(
+    (legacySet) =>
+      services.length === legacySet.length &&
+      services.every((item, idx) => isExactLegacyServiceItem(item, legacySet[idx]))
+  );
 };
 
 export const resolveServicesSectionConfig = (
   raw?: Partial<ServicesSectionConfig> | null
 ): ServicesSectionConfig => {
-  const hasCustomServices =
-    Array.isArray(raw?.services) &&
-    raw.services.length > 0 &&
-    !isLegacyDefaultServices(raw.services);
+  const hasSavedServices = Array.isArray(raw?.services) && raw.services.length > 0;
+  const hasCustomServices = hasSavedServices && !isLegacyDefaultServices(raw?.services);
+
+  const normalizedEyebrow =
+    typeof raw?.eyebrow !== 'string' ||
+    raw.eyebrow === "Studio Offerings · Malindi, Kilifi County & Kenyan Coast"
+      ? DEFAULT_SERVICES_SECTION.eyebrow
+      : raw.eyebrow;
+
+  const normalizedSubtitle =
+    typeof raw?.subtitle !== 'string' ||
+    raw.subtitle ===
+      "Based in Malindi, Mwabonje Photography documents intimate weddings, architectural hospitality retreats, and authentic lifestyle portraits across Malindi, Watamu, Kilifi, and Lamu Island."
+      ? DEFAULT_SERVICES_SECTION.subtitle
+      : raw.subtitle;
 
   return {
     ...DEFAULT_SERVICES_SECTION,
     ...(raw || {}),
+    eyebrow: normalizedEyebrow,
+    subtitle: normalizedSubtitle,
     services: hasCustomServices ? raw!.services! : DEFAULT_SERVICES_SECTION.services
   };
 };
 
+export const normalizePortfolioCategory = (value?: string | null): string =>
+  (value || '')
+    .replace(/\s*\[(swipe|grid)\]/gi, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
 
+const PORTFOLIO_CATEGORY_ALIAS_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [
+  ['PORTRAITS', 'PORTRAIT'],
+  ['COUPLES', 'COUPLE'],
+  ['WEDDING', 'WEDDINGS'],
+  ['AIRBNB', 'HOSPITALITY'],
+  ['FILMS', 'FILM'],
+];
+
+export const resolveCanonicalPortfolioCategory = (value?: string | null): string => {
+  const normalized = normalizePortfolioCategory(value);
+  if (!normalized) return 'ALL';
+  const matchedGroup = PORTFOLIO_CATEGORY_ALIAS_GROUPS.find((group) =>
+    group.includes(normalized)
+  );
+  return matchedGroup ? matchedGroup[0] : normalized;
+};
+
+export const matchesPortfolioCategory = (
+  galleryCategory?: string | null,
+  selectedCategory?: string | null
+): boolean => {
+  const normalizedSelected = normalizePortfolioCategory(selectedCategory);
+  if (!normalizedSelected || normalizedSelected === 'ALL') {
+    return true;
+  }
+
+  const normalizedCat = normalizePortfolioCategory(galleryCategory);
+  if (!normalizedCat) {
+    return false;
+  }
+
+  const matchedGroup = PORTFOLIO_CATEGORY_ALIAS_GROUPS.find((group) =>
+    group.includes(normalizedSelected)
+  );
+  const aliases = matchedGroup ? matchedGroup : [normalizedSelected];
+
+  if (aliases.includes(normalizedCat)) {
+    return true;
+  }
+
+  const catTokens = normalizedCat
+    .split(/[\s,&/|]+/)
+    .map((token) => token.trim())
+    .filter(Boolean);
+
+  return aliases.some((alias) => catTokens.includes(alias));
+};

@@ -26,6 +26,7 @@ import {
   isColorDark,
   resolveAboutImages,
   resolveCachedAboutImages,
+  resolveAboutDisciplines,
   buildAboutPortraitAltText,
   DEFAULT_PAGE_HEADER_TITLE,
   DEFAULT_PAGE_HEADER_SUBTITLE,
@@ -163,7 +164,7 @@ export const About: React.FC = () => {
     cached?.disciplinesSubtitle !== undefined ? cached.disciplinesSubtitle : DEFAULT_DISCIPLINES_SUBTITLE
   );
   const [disciplines, setDisciplines] = useState<DisciplineItem[]>(
-    Array.isArray(cached?.disciplines) ? cached.disciplines : DEFAULT_DISCIPLINES
+    resolveAboutDisciplines(cached?.disciplines)
   );
 
   // Ethos & Approach states
@@ -246,18 +247,18 @@ export const About: React.FC = () => {
                 const parsed = JSON.parse(aboutGal.title);
                 if (parsed && typeof parsed === 'object') {
                   parsedAboutPayload = parsed;
-                  if (parsed.pageHeaderTitle) setPageHeaderTitle(parsed.pageHeaderTitle);
-                  if (parsed.pageHeaderSubtitle) setPageHeaderSubtitle(parsed.pageHeaderSubtitle);
+                  if (typeof parsed.pageHeaderTitle === 'string' && parsed.pageHeaderTitle) setPageHeaderTitle(parsed.pageHeaderTitle);
+                  if (typeof parsed.pageHeaderSubtitle === 'string') setPageHeaderSubtitle(parsed.pageHeaderSubtitle);
 
-                  if (parsed.bioQuote) setBioQuote(parsed.bioQuote);
-                  if (parsed.bioText) setAboutText(parsed.bioText);
+                  if (typeof parsed.bioQuote === 'string') setBioQuote(parsed.bioQuote);
+                  if (typeof parsed.bioText === 'string') setAboutText(parsed.bioText);
 
-                  if (parsed.placardName) setPlacardName(parsed.placardName);
-                  if (parsed.placardRole) setPlacardRole(parsed.placardRole);
-                  if (parsed.placardBase) setPlacardBase(parsed.placardBase);
-                  if (parsed.placardAvailability) setPlacardAvailability(parsed.placardAvailability);
-                  if (parsed.placardFocus) setPlacardFocus(parsed.placardFocus);
-                  if (parsed.placardButtonText) setPlacardButtonText(parsed.placardButtonText);
+                  if (typeof parsed.placardName === 'string' && parsed.placardName) setPlacardName(parsed.placardName);
+                  if (typeof parsed.placardRole === 'string') setPlacardRole(parsed.placardRole);
+                  if (typeof parsed.placardBase === 'string') setPlacardBase(parsed.placardBase);
+                  if (typeof parsed.placardAvailability === 'string') setPlacardAvailability(parsed.placardAvailability);
+                  if (typeof parsed.placardFocus === 'string') setPlacardFocus(parsed.placardFocus);
+                  if (typeof parsed.placardButtonText === 'string') setPlacardButtonText(parsed.placardButtonText);
 
                   if (parsed.showDisciplinesSection !== undefined) setShowDisciplinesSection(parsed.showDisciplinesSection);
                   if (parsed.showEthosSection !== undefined) setShowEthosSection(parsed.showEthosSection);
@@ -268,15 +269,15 @@ export const About: React.FC = () => {
                   if (parsed.ethosCardBg !== undefined) setEthosCardBg(parsed.ethosCardBg);
                   if (parsed.ethosCardBgColor) setEthosCardBgColor(parsed.ethosCardBgColor);
 
-                  if (parsed.disciplinesEyebrow) setDisciplinesEyebrow(parsed.disciplinesEyebrow);
-                  if (parsed.disciplinesTitle) setDisciplinesTitle(parsed.disciplinesTitle);
-                  if (parsed.disciplinesSubtitle !== undefined) setDisciplinesSubtitle(parsed.disciplinesSubtitle);
+                  if (typeof parsed.disciplinesEyebrow === 'string') setDisciplinesEyebrow(parsed.disciplinesEyebrow);
+                  if (typeof parsed.disciplinesTitle === 'string') setDisciplinesTitle(parsed.disciplinesTitle);
+                  if (typeof parsed.disciplinesSubtitle === 'string') setDisciplinesSubtitle(parsed.disciplinesSubtitle);
                   if (Array.isArray(parsed.disciplines)) {
-                    setDisciplines(parsed.disciplines);
+                    setDisciplines(resolveAboutDisciplines(parsed.disciplines));
                   }
 
-                  if (parsed.ethosEyebrow) setEthosEyebrow(parsed.ethosEyebrow);
-                  if (parsed.ethosTitle) setEthosTitle(parsed.ethosTitle);
+                  if (typeof parsed.ethosEyebrow === 'string') setEthosEyebrow(parsed.ethosEyebrow);
+                  if (typeof parsed.ethosTitle === 'string') setEthosTitle(parsed.ethosTitle);
                   if (Array.isArray(parsed.ethosPillars)) {
                     setEthosPillars(parsed.ethosPillars);
                   }
@@ -285,12 +286,12 @@ export const About: React.FC = () => {
                     setCustomSections(parsed.customSections);
                   }
 
-                  if (parsed.inquiriesEyebrow) setInquiriesEyebrow(parsed.inquiriesEyebrow);
-                  if (parsed.inquiriesTitle) setInquiriesTitle(parsed.inquiriesTitle);
-                  if (parsed.inquiriesSubtitle) setInquiriesSubtitle(parsed.inquiriesSubtitle);
-                  if (parsed.inquiriesWhatsappLabel) setInquiriesWhatsappLabel(parsed.inquiriesWhatsappLabel);
-                  if (parsed.inquiriesWhatsappLink) setInquiriesWhatsappLink(parsed.inquiriesWhatsappLink);
-                  if (parsed.inquiriesEmailLabel) setInquiriesEmailLabel(parsed.inquiriesEmailLabel);
+                  if (typeof parsed.inquiriesEyebrow === 'string') setInquiriesEyebrow(parsed.inquiriesEyebrow);
+                  if (typeof parsed.inquiriesTitle === 'string') setInquiriesTitle(parsed.inquiriesTitle);
+                  if (typeof parsed.inquiriesSubtitle === 'string') setInquiriesSubtitle(parsed.inquiriesSubtitle);
+                  if (typeof parsed.inquiriesWhatsappLabel === 'string') setInquiriesWhatsappLabel(parsed.inquiriesWhatsappLabel);
+                  if (typeof parsed.inquiriesWhatsappLink === 'string') setInquiriesWhatsappLink(parsed.inquiriesWhatsappLink);
+                  if (typeof parsed.inquiriesEmailLabel === 'string') setInquiriesEmailLabel(parsed.inquiriesEmailLabel);
 
                   try {
                     localStorage.setItem('mwabonje_about_payload', aboutGal.title);
@@ -346,7 +347,7 @@ export const About: React.FC = () => {
   }, []);
 
   const defaultBio = [
-    "Hey there! I am Michael Mwabonje Ringa, an East African photographer based in Malindi specialising in hospitality, Wedding, portraits, and documentary visual storytelling. My work is heavily inspired by the coastal beauty of Kenya and the intimate stories of the people who inhabit it.",
+    "Hey there! I am Michael Mwabonje Ringa, an independent East African photographer and visual storyteller based in Malindi, specialising in portraits, couple photography, destination weddings, hospitality architecture, and cinematic films. My work is heavily inspired by the coastal beauty of Kenya and the intimate stories of the people who inhabit it.",
     "For me, photography is more than just clicking a button; it is about preserving fleeting moments, translating emotions into visuals, and crafting narratives that transcend time.",
     "Whether I'm shooting an elegant property or directing a visual project, my focus remains on authenticity, natural light, and elegant composition.",
     "Available for travel. Let's create something beautiful together."
@@ -586,21 +587,33 @@ export const About: React.FC = () => {
               ) : null}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+            <div
+              className={
+                disciplines.length === 5
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 sm:gap-6'
+                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6'
+              }
+            >
               {disciplines.map((item, idx) => {
                 const isDark = isColorDark(disciplinesCardBgColor || '#FAF8F5');
+                const fiveColSpan =
+                  disciplines.length === 5
+                    ? idx < 3
+                      ? 'lg:col-span-2'
+                      : 'lg:col-span-3'
+                    : '';
                 return (
                   <div 
                     key={item.id || idx}
                     style={disciplinesCardBg ? { backgroundColor: disciplinesCardBgColor || '#FAF8F5' } : undefined}
-                    className={disciplinesCardBg
+                    className={`${disciplinesCardBg
                       ? `p-5 sm:p-6 rounded-2xl border transition-all duration-200 shadow-sm hover:shadow-md ${
                           isDark 
                             ? 'border-white/10 text-white hover:border-white/20' 
                             : 'border-slate-200/80 text-slate-900 hover:border-slate-300'
                         }`
                       : "p-4 sm:p-2 bg-transparent border-0 transition-colors"
-                    }
+                    } ${fiveColSpan}`}
                   >
                     <span className={`text-xs font-mono font-medium block mb-2 ${
                       disciplinesCardBg && isDark ? 'text-slate-400' : 'text-slate-400 dark:text-slate-500'
@@ -763,7 +776,7 @@ export const About: React.FC = () => {
               {settings.brandName}
             </span>
             <p className="text-slate-400 text-xs tracking-wider uppercase mt-2">
-              East African Photography &amp; Film Studio
+              East African Photography &amp; Visual Storytelling
             </p>
           </div>
 
