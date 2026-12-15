@@ -999,17 +999,12 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                             }`}
                           >
                             <span className="truncate">{group.label}</span>
-                            <span className="flex items-center gap-2 shrink-0">
-                              <span className="text-[10px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
-                                {group.items.length}
-                              </span>
-                              <ChevronDown
-                                aria-hidden="true"
-                                className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                                  isExpanded ? 'rotate-180' : ''
-                                }`}
-                              />
-                            </span>
+                            <ChevronDown
+                              aria-hidden="true"
+                              className={`w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
                           </button>
 
                           <div
@@ -1096,17 +1091,12 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                   }`}
                 >
                   <span>Films</span>
-                  <span className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
-                      {filmsGroup.items.length}
-                    </span>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className={`w-4 h-4 text-slate-500 dark:text-slate-400 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                        openMobileCategory === filmsGroup.key ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`w-4 h-4 shrink-0 text-slate-500 dark:text-slate-400 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                      openMobileCategory === filmsGroup.key ? 'rotate-180' : ''
+                    }`}
+                  />
                 </button>
 
                 <div
