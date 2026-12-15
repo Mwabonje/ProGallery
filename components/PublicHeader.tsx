@@ -962,133 +962,121 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               {portfolioGroups.length > 0 && (
                 <div
                   aria-hidden={!isMobilePortfolioOpen}
-                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                  className={`overflow-hidden transition-[max-height,opacity,transform,translate] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
                     isMobilePortfolioOpen
-                      ? 'grid-rows-[1fr] opacity-100'
-                      : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                      ? 'max-h-[75dvh] opacity-100 translate-y-0'
+                      : 'max-h-0 opacity-0 -translate-y-1.5 pointer-events-none'
                   }`}
                 >
-                  <div className="overflow-hidden">
-                    <div
-                      className={`pb-2.5 pl-2.5 space-y-1 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                        isMobilePortfolioOpen ? 'translate-y-0' : '-translate-y-1.5'
-                      }`}
-                    >
-                      {portfolioGroups.map(group => {
-                        const isExpanded = openMobileCategory === group.key;
-                        const containsActiveGallery = group.items.some(
-                          item => isViewingGalleryRoute && activeSlug === item.slug
-                        );
-                        const panelId = `mobile-category-panel-${group.key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-                        const isPanelInteractive = isMobilePortfolioOpen && isExpanded;
+                  <div className="pb-2.5 pl-2.5 space-y-1">
+                    {portfolioGroups.map(group => {
+                      const isExpanded = openMobileCategory === group.key;
+                      const containsActiveGallery = group.items.some(
+                        item => isViewingGalleryRoute && activeSlug === item.slug
+                      );
+                      const panelId = `mobile-category-panel-${group.key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                      const isPanelInteractive = isMobilePortfolioOpen && isExpanded;
 
-                        return (
-                          <div
-                            key={group.key}
-                            className={`rounded-xl transition-colors duration-200 ${
-                              isExpanded
-                                ? 'bg-slate-900/[0.035] dark:bg-white/[0.04]'
-                                : ''
+                      return (
+                        <div
+                          key={group.key}
+                          className={`rounded-xl transition-colors duration-200 ${
+                            isExpanded
+                              ? 'bg-slate-900/[0.035] dark:bg-white/[0.04]'
+                              : ''
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            tabIndex={isMobilePortfolioOpen ? undefined : -1}
+                            onClick={() => toggleMobileCategory(group.key)}
+                            aria-expanded={isExpanded}
+                            aria-controls={panelId}
+                            className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 ${
+                              isExpanded || containsActiveGallery
+                                ? 'text-slate-950 dark:text-white font-bold'
+                                : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                             }`}
                           >
-                            <button
-                              type="button"
-                              tabIndex={isMobilePortfolioOpen ? undefined : -1}
-                              onClick={() => toggleMobileCategory(group.key)}
-                              aria-expanded={isExpanded}
-                              aria-controls={panelId}
-                              className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 ${
-                                isExpanded || containsActiveGallery
-                                  ? 'text-slate-950 dark:text-white font-bold'
-                                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                              }`}
-                            >
-                              <span className="truncate">{group.label}</span>
-                              <span className="flex items-center gap-2 shrink-0">
-                                <span className="text-[10px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
-                                  {group.items.length}
-                                </span>
-                                <ChevronDown
-                                  aria-hidden="true"
-                                  className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                                    isExpanded ? 'rotate-180' : ''
-                                  }`}
-                                />
+                            <span className="truncate">{group.label}</span>
+                            <span className="flex items-center gap-2 shrink-0">
+                              <span className="text-[10px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
+                                {group.items.length}
                               </span>
-                            </button>
+                              <ChevronDown
+                                aria-hidden="true"
+                                className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                                  isExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </span>
+                          </button>
 
-                            <div
-                              id={panelId}
-                              aria-hidden={!isPanelInteractive}
-                              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                                isExpanded
-                                  ? 'grid-rows-[1fr] opacity-100'
-                                  : 'grid-rows-[0fr] opacity-0 pointer-events-none'
-                              }`}
-                            >
-                              <div className="overflow-hidden">
-                                <div
-                                  className={`px-2 pb-2.5 pt-0.5 normal-case tracking-normal transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                                    isExpanded ? 'translate-y-0' : '-translate-y-1.5'
-                                  }`}
-                                >
-                                  <div className="max-h-[38dvh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] divide-y divide-slate-900/[0.05] dark:divide-white/[0.06] border-l border-slate-900/15 dark:border-white/15 pl-2">
-                                    {group.items.map(item => {
-                                      const isCurrent = isViewingGalleryRoute && activeSlug === item.slug;
-                                      return (
-                                        <Link
-                                          key={item.id}
-                                          to={`/${item.slug}`}
-                                          tabIndex={isPanelInteractive ? undefined : -1}
-                                          onClick={() => setIsMenuOpen(false)}
-                                          className={`group/item flex items-center justify-between gap-3 min-h-[48px] py-2 px-2.5 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 ${
-                                            isCurrent
-                                              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-semibold'
-                                              : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.05] dark:hover:bg-slate-800/70'
-                                          }`}
-                                        >
-                                          <div className="flex items-center gap-3 min-w-0">
-                                            <PortfolioThumbnail
-                                              title={item.title}
-                                              coverUrl={item.coverUrl}
-                                              coverType={item.coverType}
-                                              size="sm"
-                                            />
-                                            <span className="font-serif text-[15px] leading-tight truncate">
-                                              {item.title}
-                                            </span>
-                                          </div>
-                                          {isCurrent ? (
-                                            <span className="text-[9.5px] uppercase tracking-[0.14em] shrink-0 opacity-90 font-semibold">
-                                              Viewing
-                                            </span>
-                                          ) : (
-                                            <ArrowUpRight
-                                              aria-hidden="true"
-                                              className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500"
-                                            />
-                                          )}
-                                        </Link>
-                                      );
-                                    })}
-
-                                    <a
-                                      href={group.filterUrl}
+                          <div
+                            id={panelId}
+                            aria-hidden={!isPanelInteractive}
+                            className={`transition-[max-height,opacity,transform,translate] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${
+                              isExpanded
+                                ? 'max-h-[38dvh] opacity-100 translate-y-0 overflow-y-auto'
+                                : 'max-h-0 opacity-0 -translate-y-1.5 overflow-hidden pointer-events-none'
+                            }`}
+                          >
+                            <div className="px-2 pb-2.5 pt-0.5 normal-case tracking-normal">
+                              <div className="divide-y divide-slate-900/[0.05] dark:divide-white/[0.06] border-l border-slate-900/15 dark:border-white/15 pl-2">
+                                {group.items.map(item => {
+                                  const isCurrent = isViewingGalleryRoute && activeSlug === item.slug;
+                                  return (
+                                    <Link
+                                      key={item.id}
+                                      to={`/${item.slug}`}
                                       tabIndex={isPanelInteractive ? undefined : -1}
-                                      onClick={(e) => handleMobileCategoryFilterClick(e, group)}
-                                      className="flex items-center justify-between gap-2 min-h-[40px] py-2 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 rounded-lg"
+                                      onClick={() => setIsMenuOpen(false)}
+                                      className={`group/item flex items-center justify-between gap-3 min-h-[48px] py-2 px-2.5 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 ${
+                                        isCurrent
+                                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-semibold'
+                                          : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.05] dark:hover:bg-slate-800/70'
+                                      }`}
                                     >
-                                      <span>View All {group.label}</span>
-                                      <ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                                    </a>
-                                  </div>
-                                </div>
+                                      <div className="flex items-center gap-3 min-w-0">
+                                        <PortfolioThumbnail
+                                          title={item.title}
+                                          coverUrl={item.coverUrl}
+                                          coverType={item.coverType}
+                                          size="sm"
+                                        />
+                                        <span className="font-serif text-[15px] leading-tight truncate">
+                                          {item.title}
+                                        </span>
+                                      </div>
+                                      {isCurrent ? (
+                                        <span className="text-[9.5px] uppercase tracking-[0.14em] shrink-0 opacity-90 font-semibold">
+                                          Viewing
+                                        </span>
+                                      ) : (
+                                        <ArrowUpRight
+                                          aria-hidden="true"
+                                          className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                                        />
+                                      )}
+                                    </Link>
+                                  );
+                                })}
+
+                                <a
+                                  href={group.filterUrl}
+                                  tabIndex={isPanelInteractive ? undefined : -1}
+                                  onClick={(e) => handleMobileCategoryFilterClick(e, group)}
+                                  className="flex items-center justify-between gap-2 min-h-[40px] py-2 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 rounded-lg"
+                                >
+                                  <span>View All {group.label}</span>
+                                  <ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                                </a>
                               </div>
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1124,68 +1112,62 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                 <div
                   id="mobile-category-panel-films"
                   aria-hidden={openMobileCategory !== filmsGroup.key}
-                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                  className={`transition-[max-height,opacity,transform,translate] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${
                     openMobileCategory === filmsGroup.key
-                      ? 'grid-rows-[1fr] opacity-100'
-                      : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                      ? 'max-h-[38dvh] opacity-100 translate-y-0 overflow-y-auto'
+                      : 'max-h-0 opacity-0 -translate-y-1.5 overflow-hidden pointer-events-none'
                   }`}
                 >
-                  <div className="overflow-hidden">
-                    <div
-                      className={`pb-2.5 pt-0.5 pl-2.5 normal-case tracking-normal transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                        openMobileCategory === filmsGroup.key ? 'translate-y-0' : '-translate-y-1.5'
-                      }`}
-                    >
-                      <div className="max-h-[38dvh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] divide-y divide-slate-900/[0.05] dark:divide-white/[0.06] border-l border-slate-900/15 dark:border-white/15 pl-2">
-                        {filmsGroup.items.map(item => {
-                          const isCurrent = isViewingGalleryRoute && activeSlug === item.slug;
-                          return (
-                            <Link
-                              key={item.id}
-                              to={`/${item.slug}`}
-                              tabIndex={openMobileCategory === filmsGroup.key ? undefined : -1}
-                              onClick={() => setIsMenuOpen(false)}
-                              className={`group/item flex items-center justify-between gap-3 min-h-[48px] py-2 px-2.5 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 ${
-                                isCurrent
-                                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-semibold'
-                                  : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.05] dark:hover:bg-slate-800/70'
-                              }`}
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <PortfolioThumbnail
-                                  title={item.title}
-                                  coverUrl={item.coverUrl}
-                                  coverType={item.coverType}
-                                  size="sm"
-                                />
-                                <span className="font-serif text-[15px] leading-tight truncate">
-                                  {item.title}
-                                </span>
-                              </div>
-                              {isCurrent ? (
-                                <span className="text-[9.5px] uppercase tracking-[0.14em] shrink-0 opacity-90 font-semibold">
-                                  Viewing
-                                </span>
-                              ) : (
-                                <ArrowUpRight
-                                  aria-hidden="true"
-                                  className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500"
-                                />
-                              )}
-                            </Link>
-                          );
-                        })}
+                  <div className="pb-2.5 pt-0.5 pl-2.5 normal-case tracking-normal">
+                    <div className="divide-y divide-slate-900/[0.05] dark:divide-white/[0.06] border-l border-slate-900/15 dark:border-white/15 pl-2">
+                      {filmsGroup.items.map(item => {
+                        const isCurrent = isViewingGalleryRoute && activeSlug === item.slug;
+                        return (
+                          <Link
+                            key={item.id}
+                            to={`/${item.slug}`}
+                            tabIndex={openMobileCategory === filmsGroup.key ? undefined : -1}
+                            onClick={() => setIsMenuOpen(false)}
+                            className={`group/item flex items-center justify-between gap-3 min-h-[48px] py-2 px-2.5 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 ${
+                              isCurrent
+                                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-semibold'
+                                : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.05] dark:hover:bg-slate-800/70'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <PortfolioThumbnail
+                                title={item.title}
+                                coverUrl={item.coverUrl}
+                                coverType={item.coverType}
+                                size="sm"
+                              />
+                              <span className="font-serif text-[15px] leading-tight truncate">
+                                {item.title}
+                              </span>
+                            </div>
+                            {isCurrent ? (
+                              <span className="text-[9.5px] uppercase tracking-[0.14em] shrink-0 opacity-90 font-semibold">
+                                Viewing
+                              </span>
+                            ) : (
+                              <ArrowUpRight
+                                aria-hidden="true"
+                                className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                              />
+                            )}
+                          </Link>
+                        );
+                      })}
 
-                        <a
-                          href={filmsGroup.filterUrl}
-                          tabIndex={openMobileCategory === filmsGroup.key ? undefined : -1}
-                          onClick={(e) => handleMobileCategoryFilterClick(e, filmsGroup)}
-                          className="flex items-center justify-between gap-2 min-h-[40px] py-2 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 rounded-lg"
-                        >
-                          <span>View All Films</span>
-                          <ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                        </a>
-                      </div>
+                      <a
+                        href={filmsGroup.filterUrl}
+                        tabIndex={openMobileCategory === filmsGroup.key ? undefined : -1}
+                        onClick={(e) => handleMobileCategoryFilterClick(e, filmsGroup)}
+                        className="flex items-center justify-between gap-2 min-h-[40px] py-2 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 rounded-lg"
+                      >
+                        <span>View All Films</span>
+                        <ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                      </a>
                     </div>
                   </div>
                 </div>
