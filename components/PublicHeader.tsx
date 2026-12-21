@@ -251,13 +251,20 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   const navigate = useNavigate();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPortfolioDropdownOpen, setIsPortfolioDropdownOpen] = useState(false);
+  const [isFilmsDropdownOpen, setIsFilmsDropdownOpen] = useState(false);
   const [isMobilePortfolioOpen, setIsMobilePortfolioOpen] = useState(true);
   const [openMobileCategory, setOpenMobileCategory] = useState<string | null>(null);
+  const [openDesktopCategory, setOpenDesktopCategory] = useState<string | null>(null);
 
   const dropdownContainerRef = useRef<HTMLDivElement>(null);
   const portfolioTriggerRef = useRef<HTMLAnchorElement>(null);
-  const menuItemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const portfolioMenuRef = useRef<HTMLDivElement>(null);
   const hoverCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const filmsDropdownContainerRef = useRef<HTMLDivElement>(null);
+  const filmsTriggerRef = useRef<HTMLAnchorElement>(null);
+  const filmsMenuRef = useRef<HTMLDivElement>(null);
+  const filmsHoverCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [portfolioItems, setPortfolioItems] = useState<PortfolioNavItem[]>(() => {
     const fromSession = mapCachedPortfolioItems();
@@ -486,7 +493,9 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   useEffect(() => {
     setIsMenuOpen(false);
     setIsPortfolioDropdownOpen(false);
+    setIsFilmsDropdownOpen(false);
     setOpenMobileCategory(null);
+    setOpenDesktopCategory(null);
   }, [location.pathname, location.search, location.hash]);
 
   const closeDropdownAndRestoreFocus = useCallback((restoreFocus = false) => {
@@ -498,13 +507,24 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
     }
   }, []);
 
+  const closeFilmsDropdownAndRestoreFocus = useCallback((restoreFocus = false) => {
+    setIsFilmsDropdownOpen(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        filmsTriggerRef.current?.focus();
+      });
+    }
+  }, []);
+
   // Close menus on ESC key or outside click
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         const wasDropdownOpen = isPortfolioDropdownOpen;
+        const wasFilmsOpen = isFilmsDropdownOpen;
         setIsMenuOpen(false);
         closeDropdownAndRestoreFocus(wasDropdownOpen);
+        closeFilmsDropdownAndRestoreFocus(wasFilmsOpen);
       }
     };
     const handleClickOutside = (e: MouseEvent) => {
@@ -514,6 +534,12 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
       ) {
         setIsPortfolioDropdownOpen(false);
       }
+      if (
+        filmsDropdownContainerRef.current &&
+        !filmsDropdownContainerRef.current.contains(e.target as Node)
+      ) {
+        setIsFilmsDropdownOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     document.addEventListener('mousedown', handleClickOutside);
@@ -521,12 +547,20 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isPortfolioDropdownOpen, closeDropdownAndRestoreFocus]);
+  }, [
+    isPortfolioDropdownOpen,
+    isFilmsDropdownOpen,
+    closeDropdownAndRestoreFocus,
+    closeFilmsDropdownAndRestoreFocus,
+  ]);
 
   useEffect(() => {
     return () => {
       if (hoverCloseTimeoutRef.current) {
         clearTimeout(hoverCloseTimeoutRef.current);
+      }
+      if (filmsHoverCloseTimeoutRef.current) {
+        clearTimeout(filmsHoverCloseTimeoutRef.current);
       }
     };
   }, []);
@@ -563,16 +597,20 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
       setIsMobilePortfolioOpen(true);
       if (activeGalleryCategoryKey) {
         setOpenMobileCategory(activeGalleryCategoryKey);
+        if (filmsGroup?.key !== activeGalleryCategoryKey) {
+          setOpenDesktopCategory(activeGalleryCategoryKey);
+        }
       }
     }
-  }, [isViewingGalleryRoute, activeGalleryCategoryKey]);
+  }, [isViewingGalleryRoute, activeGalleryCategoryKey, filmsGroup?.key]);
 
   const openDropdownOnHover = () => {
-    if (portfolioItems.length === 0) return;
+    if (portfolioGroups.length === 0) return;
     if (hoverCloseTimeoutRef.current) {
       clearTimeout(hoverCloseTimeoutRef.current);
       hoverCloseTimeoutRef.current = null;
     }
+    setIsFilmsDropdownOpen(false);
     setIsPortfolioDropdownOpen(true);
   };
 
@@ -593,28 +631,79 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
     setIsPortfolioDropdownOpen(false);
   };
 
+  const openFilmsDropdownOnHover = () => {
+    if (!filmsGroup || filmsGroup.items.length === 0) return;
+    if (filmsHoverCloseTimeoutRef.current) {
+      clearTimeout(filmsHoverCloseTimeoutRef.current);
+      filmsHoverCloseTimeoutRef.current = null;
+    }
+    setIsPortfolioDropdownOpen(false);
+    setIsFilmsDropdownOpen(true);
+  };
+
+  const closeFilmsDropdownWithDelay = () => {
+    if (filmsHoverCloseTimeoutRef.current) {
+      clearTimeout(filmsHoverCloseTimeoutRef.current);
+    }
+    filmsHoverCloseTimeoutRef.current = setTimeout(() => {
+      setIsFilmsDropdownOpen(false);
+    }, 180);
+  };
+
+  const handleFilmsDropdownContainerBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    const nextFocused = e.relatedTarget as Node | null;
+    if (nextFocused && filmsDropdownContainerRef.current?.contains(nextFocused)) {
+      return;
+    }
+    setIsFilmsDropdownOpen(false);
+  };
+
+  const getFocusableMenuControls = (container: HTMLElement | null): HTMLElement[] => {
+    if (!container) return [];
+    return Array.from(
+      container.querySelectorAll<HTMLElement>('a[href]:not([tabindex="-1"]), button:not([tabindex="-1"])')
+    ).filter(el => el.isConnected);
+  };
+
   const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLAnchorElement>) => {
-    if (portfolioItems.length === 0) return;
+    if (portfolioGroups.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      setIsFilmsDropdownOpen(false);
       setIsPortfolioDropdownOpen(true);
       requestAnimationFrame(() => {
-        menuItemRefs.current[0]?.focus();
+        const items = getFocusableMenuControls(portfolioMenuRef.current);
+        items[0]?.focus();
       });
     } else if (e.key === 'ArrowUp' && isPortfolioDropdownOpen) {
       e.preventDefault();
-      const lastIndex = portfolioItems.length; // index 0 = All Portfolio Works, 1..N = items
-      menuItemRefs.current[lastIndex]?.focus();
+      const items = getFocusableMenuControls(portfolioMenuRef.current);
+      items[items.length - 1]?.focus();
+    }
+  };
+
+  const handleFilmsTriggerKeyDown = (e: React.KeyboardEvent<HTMLAnchorElement>) => {
+    if (!filmsGroup || filmsGroup.items.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setIsPortfolioDropdownOpen(false);
+      setIsFilmsDropdownOpen(true);
+      requestAnimationFrame(() => {
+        const items = getFocusableMenuControls(filmsMenuRef.current);
+        items[0]?.focus();
+      });
+    } else if (e.key === 'ArrowUp' && isFilmsDropdownOpen) {
+      e.preventDefault();
+      const items = getFocusableMenuControls(filmsMenuRef.current);
+      items[items.length - 1]?.focus();
     }
   };
 
   const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const focusableItems = menuItemRefs.current.filter(
-      (el): el is HTMLAnchorElement => el !== null && el.isConnected
-    );
+    const focusableItems = getFocusableMenuControls(portfolioMenuRef.current);
     if (focusableItems.length === 0) return;
 
-    const currentIndex = focusableItems.indexOf(document.activeElement as HTMLAnchorElement);
+    const currentIndex = focusableItems.indexOf(document.activeElement as HTMLElement);
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -639,16 +728,47 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
     }
   };
 
+  const handleFilmsMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const focusableItems = getFocusableMenuControls(filmsMenuRef.current);
+    if (focusableItems.length === 0) return;
+
+    const currentIndex = focusableItems.indexOf(document.activeElement as HTMLElement);
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % focusableItems.length;
+      focusableItems[nextIndex]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (currentIndex <= 0) {
+        closeFilmsDropdownAndRestoreFocus(true);
+      } else {
+        focusableItems[currentIndex - 1]?.focus();
+      }
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      focusableItems[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      focusableItems[focusableItems.length - 1]?.focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeFilmsDropdownAndRestoreFocus(true);
+    }
+  };
+
   // Navigation handlers
   const handlePortfolioClick = (e: React.MouseEvent) => {
-    if (isViewingGalleryRoute && portfolioItems.length > 0) {
+    if (isViewingGalleryRoute && portfolioGroups.length > 0) {
       e.preventDefault();
+      setIsFilmsDropdownOpen(false);
       setIsPortfolioDropdownOpen(prev => !prev);
       return;
     }
 
     setIsMenuOpen(false);
     setIsPortfolioDropdownOpen(false);
+    setIsFilmsDropdownOpen(false);
     if (isHome) {
       e.preventDefault();
       const workEl = document.getElementById('work');
@@ -665,6 +785,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   const handleFilmsClick = (e: React.MouseEvent) => {
     setIsMenuOpen(false);
     setIsPortfolioDropdownOpen(false);
+    setIsFilmsDropdownOpen(false);
     if (isHome) {
       e.preventDefault();
       if (onSelectCategory) {
@@ -682,6 +803,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   const handleMobileCategoryFilterClick = (e: React.MouseEvent, group: PortfolioCategoryGroup) => {
     setIsMenuOpen(false);
     setIsPortfolioDropdownOpen(false);
+    setIsFilmsDropdownOpen(false);
     if (isHome && onSelectCategory) {
       e.preventDefault();
       onSelectCategory(group.filterValue);
@@ -695,6 +817,10 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
 
   const toggleMobileCategory = (categoryKey: string) => {
     setOpenMobileCategory(prev => (prev === categoryKey ? null : categoryKey));
+  };
+
+  const toggleDesktopCategory = (categoryKey: string) => {
+    setOpenDesktopCategory(prev => (prev === categoryKey ? null : categoryKey));
   };
 
   const linkBaseClasses =
@@ -728,7 +854,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
           aria-label="Main Navigation"
           className="hidden md:flex items-center gap-4 lg:gap-7 xl:gap-9"
         >
-          {/* Portfolio Item with Refined Quick-Switch Gallery Dropdown */}
+          {/* Portfolio Item with Categorized Dropdown (matching mobile grouping) */}
           <div
             ref={dropdownContainerRef}
             className="relative flex items-center"
@@ -741,9 +867,9 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               href={isHome ? "#work" : "/"}
               onClick={handlePortfolioClick}
               onKeyDown={handleTriggerKeyDown}
-              aria-expanded={portfolioItems.length > 0 ? isPortfolioDropdownOpen : undefined}
-              aria-haspopup={portfolioItems.length > 0 ? 'menu' : undefined}
-              aria-controls={portfolioItems.length > 0 ? 'portfolio-nav-menu' : undefined}
+              aria-expanded={portfolioGroups.length > 0 ? isPortfolioDropdownOpen : undefined}
+              aria-haspopup={portfolioGroups.length > 0 ? 'menu' : undefined}
+              aria-controls={portfolioGroups.length > 0 ? 'portfolio-nav-menu' : undefined}
               className={`${linkBaseClasses} inline-flex items-center gap-1.5 cursor-pointer ${
                 isPortfolioActive
                   ? activeClass
@@ -751,7 +877,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               }`}
             >
               <span>Portfolio</span>
-              {portfolioItems.length > 0 && (
+              {portfolioGroups.length > 0 && (
                 <ChevronDown
                   aria-hidden="true"
                   className={`w-3.5 h-3.5 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
@@ -761,25 +887,23 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               )}
             </a>
 
-            {portfolioItems.length > 0 && (
+            {portfolioGroups.length > 0 && (
               <div
+                ref={portfolioMenuRef}
                 id="portfolio-nav-menu"
                 role="menu"
                 aria-label="Portfolio Galleries"
                 aria-hidden={!isPortfolioDropdownOpen}
                 onKeyDown={handleMenuKeyDown}
-                className={`absolute left-0 top-full pt-2.5 z-50 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top-left motion-reduce:transition-none ${
+                className={`absolute left-0 top-full pt-2.5 z-50 transition-[opacity,transform,translate] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top-left motion-reduce:transition-none ${
                   isPortfolioDropdownOpen
                     ? 'opacity-100 translate-y-0 pointer-events-auto'
                     : 'opacity-0 -translate-y-1.5 pointer-events-none'
                 }`}
               >
                 <div className="w-[348px] lg:w-[372px] rounded-2xl bg-[#FAF8F5] dark:bg-[#111827] border border-slate-900/10 dark:border-slate-800 shadow-[0_20px_48px_-14px_rgba(15,23,42,0.16)] dark:shadow-[0_22px_52px_-12px_rgba(0,0,0,0.65)] overflow-hidden">
-                  {/* Top Bar: All Portfolio Works + Gallery Count */}
+                  {/* Top Bar: All Portfolio Works */}
                   <Link
-                    ref={el => {
-                      menuItemRefs.current[0] = el;
-                    }}
                     to="/"
                     role="menuitem"
                     tabIndex={isPortfolioDropdownOpen ? 0 : -1}
@@ -790,60 +914,119 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                       <LayoutGrid aria-hidden="true" className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 group-hover/all:text-slate-900 dark:group-hover/all:text-amber-200 transition-colors" />
                       <span>All Portfolio Works</span>
                     </span>
-                    <span className="text-[10px] font-medium tracking-[0.06em] tabular-nums text-slate-500 dark:text-slate-400">
-                      {portfolioItems.length} {portfolioItems.length === 1 ? 'Gallery' : 'Galleries'}
-                    </span>
+                    <ArrowUpRight
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 group-hover/all:text-slate-900 dark:group-hover/all:text-amber-200 transition-colors"
+                    />
                   </Link>
 
-                  {/* Gallery Switcher List */}
-                  <div className="max-h-[min(68vh,512px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] divide-y divide-slate-900/[0.055] dark:divide-white/[0.06]">
-                    {portfolioItems.map((item, idx) => {
-                      const isCurrent = isViewingGalleryRoute && activeSlug === item.slug;
+                  {/* Categorized Gallery Accordions */}
+                  <div className="max-h-[min(70vh,520px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] p-2 space-y-1">
+                    {portfolioGroups.map(group => {
+                      const isExpanded = openDesktopCategory === group.key;
+                      const containsActiveGallery = group.items.some(
+                        item => isViewingGalleryRoute && activeSlug === item.slug
+                      );
+                      const panelId = `desktop-category-panel-${group.key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                      const isPanelInteractive = isPortfolioDropdownOpen && isExpanded;
 
                       return (
-                        <Link
-                          key={item.id}
-                          ref={el => {
-                            menuItemRefs.current[idx + 1] = el;
-                          }}
-                          to={`/${item.slug}`}
-                          role="menuitem"
-                          tabIndex={isPortfolioDropdownOpen ? 0 : -1}
-                          onClick={() => setIsPortfolioDropdownOpen(false)}
-                          className={`group/item flex items-center justify-between gap-3 px-4 py-2.5 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/75 dark:focus-visible:ring-amber-300/80 ${
-                            isCurrent
-                              ? 'bg-slate-900/[0.055] dark:bg-white/[0.08] text-slate-950 dark:text-white'
-                              : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05]'
+                        <div
+                          key={group.key}
+                          className={`rounded-xl transition-colors duration-200 ${
+                            isExpanded
+                              ? 'bg-slate-900/[0.035] dark:bg-white/[0.04]'
+                              : ''
                           }`}
                         >
-                          <div className="flex items-center gap-3.5 min-w-0">
-                            <PortfolioThumbnail
-                              title={item.title}
-                              coverUrl={item.coverUrl}
-                              coverType={item.coverType}
-                              size="md"
+                          <button
+                            type="button"
+                            tabIndex={isPortfolioDropdownOpen ? 0 : -1}
+                            onClick={() => toggleDesktopCategory(group.key)}
+                            aria-expanded={isExpanded}
+                            aria-controls={panelId}
+                            className={`w-full min-h-[42px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-[11px] uppercase tracking-[0.16em] cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/75 dark:focus-visible:ring-amber-300/80 ${
+                              isExpanded || containsActiveGallery
+                                ? 'text-slate-950 dark:text-white font-bold'
+                                : 'text-slate-700 dark:text-slate-300 font-semibold hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/[0.035] dark:hover:bg-white/[0.04]'
+                            }`}
+                          >
+                            <span className="truncate">{group.label}</span>
+                            <ChevronDown
+                              aria-hidden="true"
+                              className={`w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
                             />
-                            <div className="min-w-0">
-                              <div className={`font-serif text-[16px] leading-[1.2] tracking-[0.01em] truncate ${isCurrent ? 'font-bold text-slate-950 dark:text-white' : 'font-medium text-slate-900 dark:text-slate-100'}`}>
-                                {item.title}
-                              </div>
-                              <div className="text-[10px] font-medium tracking-[0.16em] uppercase text-slate-500 dark:text-slate-400 mt-1 truncate">
-                                {item.category}
+                          </button>
+
+                          <div
+                            id={panelId}
+                            aria-hidden={!isPanelInteractive}
+                            className={`transition-[max-height,opacity,transform,translate] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${
+                              isExpanded
+                                ? 'max-h-[340px] opacity-100 translate-y-0 overflow-y-auto'
+                                : 'max-h-0 opacity-0 -translate-y-1.5 overflow-hidden pointer-events-none'
+                            }`}
+                          >
+                            <div className="px-2 pb-2 pt-0.5">
+                              <div className="divide-y divide-slate-900/[0.05] dark:divide-white/[0.06] border-l border-slate-900/15 dark:border-white/15 pl-2">
+                                {group.items.map(item => {
+                                  const isCurrent = isViewingGalleryRoute && activeSlug === item.slug;
+
+                                  return (
+                                    <Link
+                                      key={item.id}
+                                      to={`/${item.slug}`}
+                                      role="menuitem"
+                                      tabIndex={isPanelInteractive ? 0 : -1}
+                                      onClick={() => setIsPortfolioDropdownOpen(false)}
+                                      className={`group/item flex items-center justify-between gap-3 py-2 px-2.5 rounded-lg transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/75 dark:focus-visible:ring-amber-300/80 ${
+                                        isCurrent
+                                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-semibold'
+                                          : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06]'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-3 min-w-0">
+                                        <PortfolioThumbnail
+                                          title={item.title}
+                                          coverUrl={item.coverUrl}
+                                          coverType={item.coverType}
+                                          size="sm"
+                                        />
+                                        <span className="font-serif text-[15.5px] leading-tight truncate">
+                                          {item.title}
+                                        </span>
+                                      </div>
+
+                                      {isCurrent ? (
+                                        <span className="shrink-0 text-[9.5px] font-semibold tracking-[0.14em] uppercase opacity-90">
+                                          Viewing
+                                        </span>
+                                      ) : (
+                                        <ArrowUpRight
+                                          aria-hidden="true"
+                                          className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500 opacity-0 -translate-x-0.5 translate-y-0.5 group-hover/item:opacity-100 group-hover/item:translate-x-0 group-hover/item:translate-y-0 group-focus-visible/item:opacity-100 group-focus-visible/item:translate-x-0 group-focus-visible/item:translate-y-0 transition-all duration-200"
+                                        />
+                                      )}
+                                    </Link>
+                                  );
+                                })}
+
+                                <a
+                                  href={group.filterUrl}
+                                  role="menuitem"
+                                  tabIndex={isPanelInteractive ? 0 : -1}
+                                  onClick={(e) => handleMobileCategoryFilterClick(e, group)}
+                                  className="flex items-center justify-between gap-2 min-h-[38px] py-2 px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/75 dark:focus-visible:ring-amber-300/80 rounded-lg"
+                                >
+                                  <span>View All {group.label}</span>
+                                  <ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                                </a>
                               </div>
                             </div>
                           </div>
-
-                          {isCurrent ? (
-                            <span className="shrink-0 text-[9.5px] font-semibold tracking-[0.16em] uppercase text-slate-700 dark:text-amber-300">
-                              Viewing
-                            </span>
-                          ) : (
-                            <ArrowUpRight
-                              aria-hidden="true"
-                              className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500 opacity-0 -translate-x-0.5 translate-y-0.5 group-hover/item:opacity-100 group-hover/item:translate-x-0 group-hover/item:translate-y-0 group-focus-visible/item:opacity-100 group-focus-visible/item:translate-x-0 group-focus-visible/item:translate-y-0 transition-all duration-200"
-                            />
-                          )}
-                        </Link>
+                        </div>
                       );
                     })}
                   </div>
@@ -852,13 +1035,115 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             )}
           </div>
 
-          <a
-            href={isHome ? "#films" : "/?category=FILMS#work"}
-            onClick={handleFilmsClick}
-            className={`${linkBaseClasses} ${isFilmsActive ? activeClass : inactiveClass}`}
-          >
-            Films
-          </a>
+          {filmsGroup ? (
+            <div
+              ref={filmsDropdownContainerRef}
+              className="relative flex items-center"
+              onMouseEnter={openFilmsDropdownOnHover}
+              onMouseLeave={closeFilmsDropdownWithDelay}
+              onBlur={handleFilmsDropdownContainerBlur}
+            >
+              <a
+                ref={filmsTriggerRef}
+                href={isHome ? "#films" : "/?category=FILMS#work"}
+                onClick={handleFilmsClick}
+                onKeyDown={handleFilmsTriggerKeyDown}
+                aria-expanded={isFilmsDropdownOpen}
+                aria-haspopup="menu"
+                aria-controls="films-nav-menu"
+                className={`${linkBaseClasses} inline-flex items-center gap-1.5 cursor-pointer ${
+                  isFilmsActive
+                    ? activeClass
+                    : `${inactiveClass} ${isFilmsDropdownOpen ? 'text-slate-950 dark:text-white after:scale-x-100' : ''}`
+                }`}
+              >
+                <span>Films</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                    isFilmsDropdownOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </a>
+
+              <div
+                ref={filmsMenuRef}
+                id="films-nav-menu"
+                role="menu"
+                aria-label="Films"
+                aria-hidden={!isFilmsDropdownOpen}
+                onKeyDown={handleFilmsMenuKeyDown}
+                className={`absolute left-0 top-full pt-2.5 z-50 transition-[opacity,transform,translate] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top-left motion-reduce:transition-none ${
+                  isFilmsDropdownOpen
+                    ? 'opacity-100 translate-y-0 pointer-events-auto'
+                    : 'opacity-0 -translate-y-1.5 pointer-events-none'
+                }`}
+              >
+                <div className="w-[300px] lg:w-[324px] rounded-2xl bg-[#FAF8F5] dark:bg-[#111827] border border-slate-900/10 dark:border-slate-800 shadow-[0_20px_48px_-14px_rgba(15,23,42,0.16)] dark:shadow-[0_22px_52px_-12px_rgba(0,0,0,0.65)] overflow-hidden p-2">
+                  <div className="max-h-[min(60vh,420px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] divide-y divide-slate-900/[0.05] dark:divide-white/[0.06]">
+                    {filmsGroup.items.map(item => {
+                      const isCurrent = isViewingGalleryRoute && activeSlug === item.slug;
+                      return (
+                        <Link
+                          key={item.id}
+                          to={`/${item.slug}`}
+                          role="menuitem"
+                          tabIndex={isFilmsDropdownOpen ? 0 : -1}
+                          onClick={() => setIsFilmsDropdownOpen(false)}
+                          className={`group/item flex items-center justify-between gap-3 py-2 px-2.5 rounded-lg transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/75 dark:focus-visible:ring-amber-300/80 ${
+                            isCurrent
+                              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-semibold'
+                              : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <PortfolioThumbnail
+                              title={item.title}
+                              coverUrl={item.coverUrl}
+                              coverType={item.coverType}
+                              size="sm"
+                            />
+                            <span className="font-serif text-[15.5px] leading-tight truncate">
+                              {item.title}
+                            </span>
+                          </div>
+                          {isCurrent ? (
+                            <span className="shrink-0 text-[9.5px] font-semibold tracking-[0.14em] uppercase opacity-90">
+                              Viewing
+                            </span>
+                          ) : (
+                            <ArrowUpRight
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                            />
+                          )}
+                        </Link>
+                      );
+                    })}
+
+                    <a
+                      href={filmsGroup.filterUrl}
+                      role="menuitem"
+                      tabIndex={isFilmsDropdownOpen ? 0 : -1}
+                      onClick={(e) => handleMobileCategoryFilterClick(e, filmsGroup)}
+                      className="flex items-center justify-between gap-2 min-h-[38px] py-2 px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/75 dark:focus-visible:ring-amber-300/80 rounded-lg"
+                    >
+                      <span>View All Films</span>
+                      <ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <a
+              href={isHome ? "#films" : "/?category=FILMS#work"}
+              onClick={handleFilmsClick}
+              className={`${linkBaseClasses} ${isFilmsActive ? activeClass : inactiveClass}`}
+            >
+              Films
+            </a>
+          )}
 
           <Link
             to="/blog"
