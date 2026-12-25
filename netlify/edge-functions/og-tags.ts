@@ -8,6 +8,7 @@ import {
   resolveBlogSeo,
 } from "../../utils/seo.ts";
 import { injectBlogSsrIntoHtml } from "../../utils/blogSsr.ts";
+import { fetchGallerySocialPreview } from "../../utils/gallerySeo.ts";
 
 const escapeHtml = (val: string): string =>
   val.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -49,6 +50,7 @@ interface HeadMetaOptions {
   imageHeight?: string;
   type?: string;
   noindex?: boolean;
+  allowSocialPreview?: boolean;
 }
 
 const injectManagedSeoTags = (targetHtml: string, opts: HeadMetaOptions): string => {
@@ -63,14 +65,21 @@ const injectManagedSeoTags = (targetHtml: string, opts: HeadMetaOptions): string
       `  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" data-seo-static="true" />`,
       `  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" data-seo-static="true" />`
     );
-  } else {
+  }
+
+  if (!opts.noindex || opts.allowSocialPreview) {
     const canonical = opts.canonicalUrl || opts.url || `${CANONICAL_ORIGIN}/`;
     const image = opts.image || DEFAULT_OG_IMAGE;
     const imageAlt = opts.imageAlt || opts.title || DEFAULT_OG_IMAGE_ALT;
     const type = opts.type || "website";
 
+    if (!opts.noindex) {
+      lines.push(
+        `  <link rel="canonical" href="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`
+      );
+    }
+
     lines.push(
-      `  <link rel="canonical" href="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
       `  <meta property="og:type" content="${escapeAttr(type)}" data-rh="true" data-seo-static="true" />`,
       `  <meta property="og:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
       `  <meta property="og:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
@@ -168,20 +177,55 @@ export default async (request: Request, context: Context) => {
       responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
       responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
 
-      const genericTitle = isProtectedAdminRoute
-        ? path.startsWith("/login")
-          ? "Photographer Portal | Mwabonje"
-          : "Dashboard | Mwabonje"
-        : "Private Client Gallery | Mwabonje";
-      const genericDescription = isProtectedAdminRoute
-        ? "Mwabonje Photographer Portal"
-        : "Private client delivery gallery.";
+      const isAdminGalleryManager = path.startsWith("/gallery/");
+      const isDisplay = path.includes("/display");
 
-      html = injectManagedSeoTags(html, {
-        title: genericTitle,
-        description: genericDescription,
-        noindex: true,
-      });
+      if (!isProtectedAdminRoute && !isAdminGalleryManager && !isDisplay) {
+        const preview = await fetchGallerySocialPreview({
+          supabaseUrl,
+          supabaseKey,
+          path: cleanPath,
+          subQuery: url.searchParams.get("sub"),
+        });
+        if (preview) {
+          html = injectManagedSeoTags(html, {
+            title: preview.title,
+            description: preview.description,
+            canonicalUrl: preview.canonicalUrl,
+            image: preview.image,
+            imageAlt: preview.imageAlt,
+            imageWidth: preview.imageWidth,
+            imageHeight: preview.imageHeight,
+            noindex: true,
+            allowSocialPreview: preview.allowSocialPreview,
+          });
+        } else {
+          html = injectManagedSeoTags(html, {
+            title: "Private Client Gallery | Mwabonje",
+            description: "Private client delivery gallery.",
+            noindex: true,
+          });
+        }
+      } else {
+        const genericTitle = isProtectedAdminRoute || isAdminGalleryManager
+          ? path.startsWith("/login")
+            ? "Photographer Portal | Mwabonje"
+            : "Dashboard | Mwabonje"
+          : isDisplay
+          ? "Live Display | Mwabonje"
+          : "Private Client Gallery | Mwabonje";
+        const genericDescription = isProtectedAdminRoute || isAdminGalleryManager
+          ? "Mwabonje Photographer Portal"
+          : isDisplay
+          ? "Live gallery display."
+          : "Private client delivery gallery.";
+
+        html = injectManagedSeoTags(html, {
+          title: genericTitle,
+          description: genericDescription,
+          noindex: true,
+        });
+      }
     } else if (isBlogPostRoute) {
       const slug = decodeURIComponent(cleanPath.split("/").pop() || "");
       const controller = new AbortController();
@@ -265,11 +309,43 @@ export default async (request: Request, context: Context) => {
         imageHeight: "630",
       });
     } else {
-      // Other public routes (e.g. portfolio collections /:galleryId)
-      html = injectManagedSeoTags(html, {
-        ...STATIC_PAGE_SEO.home,
-        canonicalUrl: `${CANONICAL_ORIGIN}${cleanPath}`,
+      // Public portfolio collections (/:galleryId, /:galleryId/:subGallerySlug) or slug-based client galleries
+      const preview = await fetchGallerySocialPreview({
+        supabaseUrl,
+        supabaseKey,
+        path: cleanPath,
+        subQuery: url.searchParams.get("sub"),
       });
+
+      if (preview) {
+        if (preview.noindex) {
+          responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+          responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
+        } else {
+          responseHeaders.delete("X-Robots-Tag");
+          responseHeaders.set(
+            "Cache-Control",
+            "public, max-age=60, s-maxage=300, stale-while-revalidate=60"
+          );
+        }
+
+        html = injectManagedSeoTags(html, {
+          title: preview.title,
+          description: preview.description,
+          canonicalUrl: preview.canonicalUrl,
+          image: preview.image,
+          imageAlt: preview.imageAlt,
+          imageWidth: preview.imageWidth,
+          imageHeight: preview.imageHeight,
+          noindex: preview.noindex,
+          allowSocialPreview: preview.allowSocialPreview,
+        });
+      } else {
+        html = injectManagedSeoTags(html, {
+          ...STATIC_PAGE_SEO.home,
+          canonicalUrl: `${CANONICAL_ORIGIN}${cleanPath}`,
+        });
+      }
     }
   } catch (e) {
     console.error("OG injection error:", e);

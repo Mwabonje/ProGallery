@@ -57,7 +57,8 @@ import {
 } from "../utils/imagePreloader";
 
 import { ManagedHelmet } from "../components/SEO";
-import { CANONICAL_ORIGIN, DEFAULT_OG_IMAGE, formatBrandTitle, normalizeCanonicalUrl, resolveAbsoluteUrl } from "../utils/seo";
+import { CANONICAL_ORIGIN, DEFAULT_OG_IMAGE, formatBrandTitle, normalizeCanonicalUrl } from "../utils/seo";
+import { buildGalleryOgImageUrl, pickBestGalleryCoverFile } from "../utils/gallerySeo";
 import { PublicHeader } from "../components/PublicHeader";
 import { ProgressiveImage } from "../components/ProgressiveImage";
 import { GalleryLightbox } from "../components/GalleryLightbox";
@@ -1895,16 +1896,36 @@ export const ClientGallery: React.FC = () => {
     return `${rawCat} / ${locationLabel}`;
   })();
 
-  const portfolioTitle = formatBrandTitle(displayGalleryTitle, "Portfolio | Mwabonje Photography");
+  const galleryMeta = parseGalleryMetadata(gallery);
+  const portfolioTitle = galleryMeta.seoTitle
+    ? formatBrandTitle(galleryMeta.seoTitle, "Portfolio | Mwabonje Photography")
+    : formatBrandTitle(displayGalleryTitle, "Portfolio | Mwabonje Photography");
   const portfolioDesc =
+    galleryMeta.seoDescription ||
     displayGalleryDescription ||
-    `Explore the ${displayGalleryTitle} photography collection by Mwabonje — capturing authentic lifestyle and documentary moments on the Kenyan coast.`;
+    `Explore the ${displayGalleryTitle} photography collection by Mwabonje Photography — capturing authentic lifestyle and documentary moments on the Kenyan coast.`;
   const portfolioPath =
     typeof window !== "undefined"
       ? window.location.pathname
       : `/${generateSlug((parentGallery || gallery)?.client_name || "")}`;
   const portfolioCanonical = normalizeCanonicalUrl(portfolioPath || CANONICAL_ORIGIN);
-  const portfolioImage = resolveAbsoluteUrl(heroCoverFile?.file_url, DEFAULT_OG_IMAGE);
+
+  const directShareCover = pickBestGalleryCoverFile(
+    nonFailedFiles,
+    !isPortfolio ? lockedExtraIds : undefined
+  );
+  const subGalleryShareCover =
+    subGalleries.find((s) => s.coverUrl && !isVideoMediaUrl(s.coverUrl))?.coverUrl || null;
+  const socialShareImageUrl = buildGalleryOgImageUrl(
+    directShareCover?.file_url || subGalleryShareCover,
+    DEFAULT_OG_IMAGE
+  );
+
+  const clientGalleryShareTitle = `${displayGalleryTitle} | Client Gallery — Mwabonje Photography`;
+  const clientGalleryShareDesc =
+    displayGalleryDescription ||
+    `View the ${displayGalleryTitle} client gallery from Mwabonje Photography.`;
+  const showClientSocialPreview = !isPortfolio && isAuthenticated && !isSelectionLockedOut;
 
   return (
     <div
@@ -1932,17 +1953,64 @@ export const ClientGallery: React.FC = () => {
         </title>
         {isPortfolio && <meta name="description" content={portfolioDesc} data-rh="true" />}
         {isPortfolio && <link rel="canonical" href={portfolioCanonical} data-rh="true" />}
-        {isPortfolio && <meta property="og:type" content="website" data-rh="true" />}
-        {isPortfolio && <meta property="og:url" content={portfolioCanonical} data-rh="true" />}
-        {isPortfolio && <meta property="og:title" content={portfolioTitle} data-rh="true" />}
-        {isPortfolio && <meta property="og:description" content={portfolioDesc} data-rh="true" />}
-        {isPortfolio && <meta property="og:image" content={portfolioImage} data-rh="true" />}
-        {isPortfolio && <meta property="og:image:alt" content={portfolioTitle} data-rh="true" />}
-        {isPortfolio && <meta name="twitter:card" content="summary_large_image" data-rh="true" />}
-        {isPortfolio && <meta name="twitter:url" content={portfolioCanonical} data-rh="true" />}
-        {isPortfolio && <meta name="twitter:title" content={portfolioTitle} data-rh="true" />}
-        {isPortfolio && <meta name="twitter:description" content={portfolioDesc} data-rh="true" />}
-        {isPortfolio && <meta name="twitter:image" content={portfolioImage} data-rh="true" />}
+        {showClientSocialPreview && (
+          <meta name="description" content={clientGalleryShareDesc} data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta property="og:type" content="website" data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta property="og:url" content={portfolioCanonical} data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta
+            property="og:title"
+            content={isPortfolio ? portfolioTitle : clientGalleryShareTitle}
+            data-rh="true"
+          />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta
+            property="og:description"
+            content={isPortfolio ? portfolioDesc : clientGalleryShareDesc}
+            data-rh="true"
+          />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta property="og:image" content={socialShareImageUrl} data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta property="og:image:width" content="1200" data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta property="og:image:height" content="630" data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta property="og:image:alt" content={displayGalleryTitle} data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta name="twitter:card" content="summary_large_image" data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta name="twitter:url" content={portfolioCanonical} data-rh="true" />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta
+            name="twitter:title"
+            content={isPortfolio ? portfolioTitle : clientGalleryShareTitle}
+            data-rh="true"
+          />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta
+            name="twitter:description"
+            content={isPortfolio ? portfolioDesc : clientGalleryShareDesc}
+            data-rh="true"
+          />
+        )}
+        {(isPortfolio || showClientSocialPreview) && (
+          <meta name="twitter:image" content={socialShareImageUrl} data-rh="true" />
+        )}
         {!isPortfolio && (
           <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" />
         )}

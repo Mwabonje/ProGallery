@@ -16,6 +16,7 @@ import {
   resolveBlogSeo,
 } from "./utils/seo";
 import { injectBlogSsrIntoHtml } from "./utils/blogSsr";
+import { fetchGallerySocialPreview } from "./utils/gallerySeo";
 
 async function startServer() {
   const app = express();
@@ -893,6 +894,7 @@ async function startServer() {
       imageHeight?: string;
       type?: string;
       noindex?: boolean;
+      allowSocialPreview?: boolean;
     }
   ) => {
     const cleaned = stripManagedSeoTags(targetHtml);
@@ -906,14 +908,21 @@ async function startServer() {
         `  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" data-seo-static="true" />`,
         `  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" data-rh="true" data-seo-static="true" />`
       );
-    } else {
+    }
+
+    if (!opts.noindex || opts.allowSocialPreview) {
       const canonical = opts.canonicalUrl || opts.url || `${CANONICAL_ORIGIN}/`;
       const image = opts.image || DEFAULT_OG_IMAGE;
       const imageAlt = opts.imageAlt || opts.title || DEFAULT_OG_IMAGE_ALT;
       const type = opts.type || "website";
 
+      if (!opts.noindex) {
+        lines.push(
+          `  <link rel="canonical" href="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`
+        );
+      }
+
       lines.push(
-        `  <link rel="canonical" href="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
         `  <meta property="og:type" content="${escapeAttr(type)}" data-rh="true" data-seo-static="true" />`,
         `  <meta property="og:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
         `  <meta property="og:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
@@ -1084,14 +1093,42 @@ async function startServer() {
       try {
         let html = await getBaseHtml(req);
         const isDisplay = reqPath.includes("/display");
-        const genericTitle = isAdmin
+        const isAdminGalleryManager = reqPath.startsWith("/gallery/");
+        const publicSupabaseKey =
+          process.env.VITE_SUPABASE_ANON_KEY ||
+          "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
+
+        if (!isAdmin && !isAdminGalleryManager && !isDisplay) {
+          const preview = await fetchGallerySocialPreview({
+            supabaseUrl,
+            supabaseKey: publicSupabaseKey,
+            path: reqPath,
+            subQuery: typeof req.query.sub === "string" ? req.query.sub : null,
+          });
+          if (preview) {
+            html = injectManagedSeoTags(html, {
+              title: preview.title,
+              description: preview.description,
+              canonicalUrl: preview.canonicalUrl,
+              image: preview.image,
+              imageAlt: preview.imageAlt,
+              imageWidth: preview.imageWidth,
+              imageHeight: preview.imageHeight,
+              noindex: true,
+              allowSocialPreview: preview.allowSocialPreview,
+            });
+            return res.send(html);
+          }
+        }
+
+        const genericTitle = isAdmin || isAdminGalleryManager
           ? reqPath.startsWith("/login")
             ? "Photographer Portal | Mwabonje"
             : "Dashboard | Mwabonje"
           : isDisplay
           ? "Live Display | Mwabonje"
           : "Private Client Gallery | Mwabonje";
-        const genericDesc = isAdmin
+        const genericDesc = isAdmin || isAdminGalleryManager
           ? "Mwabonje Photographer Portal"
           : isDisplay
           ? "Live gallery display."
@@ -1226,6 +1263,85 @@ async function startServer() {
     } catch (err) {
       console.error("OG injection error:", err);
       next();
+    }
+  });
+
+  // Dynamic OG tags for portfolio vanity URLs (/:galleryId, /:galleryId/:subGallerySlug)
+  // and slug-based client galleries served via Express
+  app.use(async (req, res, next) => {
+    if (req.method !== "GET") return next();
+    const reqPath = req.path;
+    if (
+      reqPath === "/" ||
+      reqPath.startsWith("/api") ||
+      reqPath.startsWith("/.netlify") ||
+      reqPath.startsWith("/assets") ||
+      reqPath.startsWith("/@") ||
+      reqPath.startsWith("/src/") ||
+      reqPath.startsWith("/node_modules/") ||
+      reqPath.startsWith("/pages/") ||
+      reqPath.startsWith("/components/") ||
+      reqPath.startsWith("/utils/") ||
+      reqPath.startsWith("/services/") ||
+      reqPath.startsWith("/contexts/") ||
+      reqPath.startsWith("/data/") ||
+      reqPath.startsWith("/blog") ||
+      reqPath.startsWith("/about") ||
+      reqPath.startsWith("/faq") ||
+      reqPath.startsWith("/dashboard") ||
+      reqPath.startsWith("/admin") ||
+      reqPath.startsWith("/login") ||
+      reqPath.startsWith("/gallery/") ||
+      reqPath.startsWith("/g/") ||
+      reqPath.startsWith("/p/") ||
+      reqPath.startsWith("/prints") ||
+      /\.[a-z0-9]+$/i.test(reqPath)
+    ) {
+      return next();
+    }
+
+    const accept = String(req.headers.accept || "");
+    if (accept && !accept.includes("text/html") && !accept.includes("*/*")) {
+      return next();
+    }
+
+    try {
+      const publicSupabaseKey =
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
+      const preview = await fetchGallerySocialPreview({
+        supabaseUrl,
+        supabaseKey: publicSupabaseKey,
+        path: reqPath,
+        subQuery: typeof req.query.sub === "string" ? req.query.sub : null,
+      });
+
+      if (!preview) return next();
+
+      let html = await getBaseHtml(req);
+      if (preview.noindex) {
+        res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+        res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
+      } else {
+        res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=60");
+      }
+
+      html = injectManagedSeoTags(html, {
+        title: preview.title,
+        description: preview.description,
+        canonicalUrl: preview.canonicalUrl,
+        image: preview.image,
+        imageAlt: preview.imageAlt,
+        imageWidth: preview.imageWidth,
+        imageHeight: preview.imageHeight,
+        noindex: preview.noindex,
+        allowSocialPreview: preview.allowSocialPreview,
+      });
+
+      return res.send(html);
+    } catch (err) {
+      console.warn("Gallery OG middleware error in server.ts:", err);
+      return next();
     }
   });
 
