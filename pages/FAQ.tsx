@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   ChevronDown, 
@@ -45,6 +45,11 @@ export const FAQ: React.FC = () => {
     instagramLink: 'https://instagram.com/mwabonje',
     footerEmail: 'mwabonjephotography@gmail.com'
   });
+
+  // Always start at the very top when opening the FAQ page
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, []);
 
   // Fetch live settings and custom FAQs from Supabase
   useEffect(() => {
@@ -405,7 +410,11 @@ export const FAQ: React.FC = () => {
             <Link to="/about" className="hover:text-white transition-colors py-1">
               About
             </Link>
-            <Link to="/faq" className="text-white font-bold border-b border-white py-1">
+            <Link
+              to="/faq"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              className="text-white font-bold border-b border-white py-1"
+            >
               FAQ
             </Link>
             <a 

@@ -1161,6 +1161,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
 
           <Link
             to="/faq"
+            onClick={() => window.scrollTo({ top: 0, left: 0, behavior: isFaqActive ? 'smooth' : 'instant' })}
             className={`${linkBaseClasses} ${isFaqActive ? activeClass : inactiveClass}`}
           >
             FAQ
@@ -1481,7 +1482,10 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
 
             <Link
               to="/faq"
-              onClick={() => setIsMenuOpen(false)}
+              onClick={() => {
+                setIsMenuOpen(false);
+                window.scrollTo({ top: 0, left: 0, behavior: isFaqActive ? 'smooth' : 'instant' });
+              }}
               className={`min-h-[44px] flex items-center py-2.5 border-b border-slate-900/[0.07] dark:border-slate-800/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 rounded-md ${
                 isFaqActive ? 'text-slate-950 dark:text-white font-bold' : 'text-slate-700 dark:text-slate-300'
               }`}
