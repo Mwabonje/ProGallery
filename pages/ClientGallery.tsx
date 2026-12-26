@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
+import { scrollToTopSmooth } from "../utils/scroll";
 import {
   Download,
   Clock,
@@ -3858,35 +3859,39 @@ export const ClientGallery: React.FC = () => {
         <footer className="bg-slate-950 text-white py-12 sm:py-16 md:py-20 px-4 sm:px-6 md:px-12 border-t border-white/10">
           <div className="max-w-[1600px] mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-8 md:gap-10 pb-10 sm:pb-12 border-b border-white/10">
             <div>
-              <span className="font-serif text-2xl sm:text-3xl font-bold tracking-widest text-white">
+              <button
+                type="button"
+                onClick={scrollToTopSmooth}
+                className="font-serif text-2xl sm:text-3xl font-bold tracking-widest text-white hover:text-slate-200 transition-colors cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+              >
                 MWABONJE
-              </span>
+              </button>
               <p className="text-slate-400 text-xs tracking-wider uppercase mt-2">
                 East African Photography &amp; Visual Storytelling
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs uppercase tracking-widest font-semibold text-slate-300">
-              <Link to="/#work" className="hover:text-white transition-colors py-1">
+              <Link to="/#work" className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm">
                 Portfolio
               </Link>
-              <Link to="/?category=FILMS#work" className="hover:text-white transition-colors py-1">
+              <Link to="/?category=FILMS#work" className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm">
                 Films
               </Link>
-              <Link to="/blog" className="hover:text-white transition-colors py-1">
+              <Link to="/blog" className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm">
                 Journal
               </Link>
-              <Link to="/about" className="hover:text-white transition-colors py-1">
+              <Link to="/about" className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm">
                 About
               </Link>
-              <Link to="/faq" className="hover:text-white transition-colors py-1">
+              <Link to="/faq" className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm">
                 FAQ
               </Link>
               <a
                 href="https://mwabonjebooking.netlify.app/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-white transition-colors py-1"
+                className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
               >
                 Contact
               </a>

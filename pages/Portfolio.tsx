@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { handleFooterHomeClick, scrollToTopInstant, scrollToTopSmooth } from '../utils/scroll';
 import { supabase } from '../services/supabase';
 import {
   Gallery,
@@ -410,13 +411,19 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
       hasRestoredScroll.current = true;
       return;
     }
-    if (galleries.length === 0 || hasRestoredScroll.current) return;
 
     const targetSlug = sessionStorage.getItem('portfolio_last_clicked_slug');
     const targetId = sessionStorage.getItem('portfolio_last_clicked_id');
     const savedScrollY = sessionStorage.getItem('portfolio_scroll_y');
 
-    if (!targetSlug && !targetId && !savedScrollY) return;
+    if (!targetSlug && !targetId && !savedScrollY) {
+      if (!location.hash && !hasRestoredScroll.current) {
+        scrollToTopInstant();
+        hasRestoredScroll.current = true;
+      }
+      return;
+    }
+    if (galleries.length === 0 || hasRestoredScroll.current) return;
 
     const performRestoration = () => {
       if (location.hash === '#work') {
@@ -638,31 +645,36 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
 
       {/* Portfolio Showcase Section */}
       <section id="work" className="py-24 px-6 md:px-12 max-w-7xl mx-auto">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 pb-6 border-b border-slate-200/60 dark:border-slate-800 gap-6">
-          <div>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-8 pb-6 border-b border-slate-200/60 dark:border-slate-800 gap-6 lg:gap-8">
+          <div className="lg:max-w-md shrink-0">
             <h2 className="font-serif text-3xl md:text-5xl font-normal text-slate-900 dark:text-white tracking-tight mb-3">
               Selected Works
             </h2>
-            <p className="text-slate-500 dark:text-slate-400 text-sm md:text-base max-w-xl">
+            <p className="text-slate-500 dark:text-slate-400 text-sm md:text-base max-w-md">
               Curated portraits, couple love stories, destination weddings, hospitality architecture, and short films captured along East Africa&apos;s coastline.
             </p>
           </div>
 
           {/* Filter Categories */}
-          <div className="flex flex-wrap items-center gap-2">
-            {categories.map((cat) => (
-              <button
-                key={cat.value}
-                onClick={() => handleCategorySelect(cat.value)}
-                className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer ${
-                  selectedCategory.toUpperCase() === cat.value.toUpperCase()
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-sm'
-                    : 'bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300/80 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-2 lg:justify-end" role="group" aria-label="Filter galleries by category">
+            {categories.map((cat) => {
+              const isActive = selectedCategory.toUpperCase() === cat.value.toUpperCase();
+              return (
+                <button
+                  key={cat.value}
+                  type="button"
+                  onClick={() => handleCategorySelect(cat.value)}
+                  aria-pressed={isActive}
+                  className={`relative whitespace-nowrap shrink-0 pt-2 pb-1.5 text-[11px] tracking-[0.14em] uppercase transition-colors duration-200 cursor-pointer rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/70 dark:focus-visible:ring-amber-300/80 focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF8F5] dark:focus-visible:ring-offset-[#0b0f17] after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-slate-900 dark:after:bg-white after:transition-transform after:duration-200 after:ease-[cubic-bezier(0.16,1,0.3,1)] after:origin-left motion-reduce:after:transition-none ${
+                    isActive
+                      ? 'text-slate-950 dark:text-white font-bold after:scale-x-100'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white font-semibold after:scale-x-0 hover:after:scale-x-100'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -931,28 +943,61 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
       <footer className="bg-slate-950 text-white py-20 px-6 md:px-12 border-t border-white/10">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-10 pb-12 border-b border-white/10">
           <div>
-            <span className="font-serif text-3xl font-bold tracking-widest text-white">
+            <button
+              type="button"
+              onClick={scrollToTopSmooth}
+              className="font-serif text-3xl font-bold tracking-widest text-white hover:text-slate-200 transition-colors cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
               {settings.brandName}
-            </span>
+            </button>
             <p className="text-slate-400 text-xs tracking-wider uppercase mt-2">
               East African Photography &amp; Visual Storytelling
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 text-xs uppercase tracking-widest font-semibold text-slate-300">
-            <Link to="/about" className="hover:text-white transition-colors">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs uppercase tracking-widest font-semibold text-slate-300">
+            <Link
+              to="/"
+              onClick={() => handleFooterHomeClick(true)}
+              className="text-white font-bold border-b border-white py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
+              Portfolio
+            </Link>
+            <Link
+              to="/blog"
+              className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
+              Journal
+            </Link>
+            <Link
+              to="/about"
+              className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
               About
             </Link>
-            <Link to="/faq" className="hover:text-white transition-colors">
+            <Link
+              to="/faq"
+              className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
               FAQ
             </Link>
             {settings.instagramLink && (
-              <a href={settings.instagramLink} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
+              <a
+                href={settings.instagramLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+              >
                 Instagram
               </a>
             )}
             {settings.tiktokLink && (
-              <a href={settings.tiktokLink} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
+              <a
+                href={settings.tiktokLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+              >
                 TikTok
               </a>
             )}
@@ -960,12 +1005,15 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
               href={formatWhatsappUrl(settings.whatsappLink, 'https://wa.me/254705268604')} 
               target="_blank" 
               rel="noopener noreferrer" 
-              className="hover:text-white transition-colors"
+              className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
             >
               WhatsApp
             </a>
             {settings.footerEmail && (
-              <a href={`mailto:${settings.footerEmail}`} className="hover:text-white transition-colors">
+              <a
+                href={`mailto:${settings.footerEmail}`}
+                className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+              >
                 Email
               </a>
             )}

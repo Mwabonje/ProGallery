@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { handleFooterHomeClick, scrollToTopInstant, scrollToTopSmooth } from '../utils/scroll';
 import { 
   Menu, 
   X, 
@@ -63,6 +64,10 @@ interface Settings {
 }
 
 export const About: React.FC = () => {
+  useLayoutEffect(() => {
+    scrollToTopInstant();
+  }, []);
+
   const [settings, setSettings] = useState<Settings>({
     brandName: 'MWABONJE',
     contactLink: 'https://mwabonjebooking.netlify.app/',
@@ -772,32 +777,50 @@ export const About: React.FC = () => {
       <footer className="bg-slate-950 text-white py-12 sm:py-16 md:py-20 px-4 sm:px-6 md:px-12 mt-16 sm:mt-20 border-t border-white/10">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-8 md:gap-10 pb-10 sm:pb-12 border-b border-white/10">
           <div>
-            <span className="font-serif text-2xl sm:text-3xl font-bold tracking-widest text-white">
+            <button
+              type="button"
+              onClick={scrollToTopSmooth}
+              className="font-serif text-2xl sm:text-3xl font-bold tracking-widest text-white hover:text-slate-200 transition-colors cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
               {settings.brandName}
-            </span>
+            </button>
             <p className="text-slate-400 text-xs tracking-wider uppercase mt-2">
               East African Photography &amp; Visual Storytelling
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs uppercase tracking-widest font-semibold text-slate-300">
-            <Link to="/" className="hover:text-white transition-colors py-1">
+            <Link
+              to="/"
+              onClick={() => handleFooterHomeClick(false)}
+              className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
               Portfolio
             </Link>
-            <Link to="/blog" className="hover:text-white transition-colors py-1">
+            <Link
+              to="/blog"
+              className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
               Journal
             </Link>
-            <Link to="/about" className="text-white font-bold border-b border-white py-1">
+            <Link
+              to="/about"
+              onClick={scrollToTopSmooth}
+              className="text-white font-bold border-b border-white py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
               About
             </Link>
-            <Link to="/faq" className="hover:text-white transition-colors py-1">
+            <Link
+              to="/faq"
+              className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
+            >
               FAQ
             </Link>
             <a 
               href={settings.contactLink} 
               target="_blank" 
               rel="noopener noreferrer"
-              className="hover:text-white transition-colors py-1"
+              className="hover:text-white transition-colors py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-sm"
             >
               Contact
             </a>

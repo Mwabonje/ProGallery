@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { scrollToTopInstant } from '../utils/scroll';
 import { calculateReadingTime, parseCategories } from '../utils/blogData';
 import { BlogPost } from '../types';
 import { supabase } from '../services/supabase';
@@ -41,6 +42,10 @@ const loadPublishedBlogPosts = async (): Promise<BlogPost[]> => {
 };
 
 export const Blog: React.FC = () => {
+  useLayoutEffect(() => {
+    scrollToTopInstant();
+  }, []);
+
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
