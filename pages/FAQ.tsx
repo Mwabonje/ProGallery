@@ -302,13 +302,14 @@ export const FAQ: React.FC = () => {
               return (
                 <div
                   key={faq.id}
-                  className={`border rounded-2xl transition-all duration-200 overflow-hidden ${
+                  className={`border rounded-2xl transition-[background-color,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none overflow-hidden ${
                     isExpanded 
                       ? 'bg-white dark:bg-[#151c28] border-slate-300 dark:border-slate-700 shadow-md ring-1 ring-slate-900/5 dark:ring-white/5' 
                       : 'bg-white/70 dark:bg-[#151c28]/70 border-slate-200/70 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-[#151c28]'
                   }`}
                 >
                   <button
+                    type="button"
                     onClick={() => toggleItem(faq.id)}
                     aria-expanded={isExpanded}
                     aria-controls={`faq-answer-${faq.id}`}
@@ -322,24 +323,39 @@ export const FAQ: React.FC = () => {
                         {faq.question}
                       </h3>
                     </div>
-                    <div className={`mt-1 flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-transform duration-300 ${
-                      isExpanded 
-                        ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 rotate-180' 
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                    }`}>
+                    <div
+                      className={`mt-1 flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-[transform,rotate,background-color,color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                        isExpanded 
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 rotate-180' 
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rotate-0'
+                      }`}
+                    >
                       <ChevronDown className="w-4 h-4" />
                     </div>
                   </button>
 
-                  {isExpanded && (
-                    <div
-                      id={`faq-answer-${faq.id}`}
-                      role="region"
-                      className="px-5 sm:px-7 pb-5 sm:pb-6 pt-1 text-sm sm:text-base text-slate-600 dark:text-slate-300 font-light leading-relaxed border-t border-slate-100 dark:border-slate-800/80 mt-1 animate-in fade-in-50 duration-200 whitespace-pre-line"
-                    >
-                      {faq.answer}
+                  <div
+                    id={`faq-answer-${faq.id}`}
+                    role="region"
+                    aria-hidden={!isExpanded}
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                      isExpanded
+                        ? 'grid-rows-[1fr] opacity-100'
+                        : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div
+                        className={`px-5 sm:px-7 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-slate-600 dark:text-slate-300 font-light leading-relaxed border-t border-slate-100 dark:border-slate-800/80 whitespace-pre-line transition-[opacity,transform,translate] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                          isExpanded
+                            ? 'opacity-100 translate-y-0'
+                            : 'opacity-0 -translate-y-1.5'
+                        }`}
+                      >
+                        {faq.answer}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
