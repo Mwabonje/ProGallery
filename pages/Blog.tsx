@@ -4,7 +4,7 @@ import { scrollToTopInstant } from '../utils/scroll';
 import { calculateReadingTime, parseCategories } from '../utils/blogData';
 import { BlogPost } from '../types';
 import { supabase } from '../services/supabase';
-import { ArrowLeft, ArrowRight, BookOpen, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, Loader2, SlidersHorizontal } from 'lucide-react';
 import { PublicHeader } from '../components/PublicHeader';
 import { SEO } from '../components/SEO';
 import { CANONICAL_ORIGIN, STATIC_PAGE_SEO, resolveAbsoluteUrl } from '../utils/seo';
@@ -55,10 +55,16 @@ export const Blog: React.FC = () => {
   const pageUrl = STATIC_PAGE_SEO.blog.url;
   const pageSize = 6;
 
-  const availableCategories = useMemo(() => {
-    const categories = new Set<string>();
-    posts.forEach(post => parseCategories(post.category).forEach(category => categories.add(category)));
-    return ['All', ...Array.from(categories)];
+  const { availableCategories, categoryCounts } = useMemo(() => {
+    const counts = new Map<string, number>();
+    posts.forEach(post => {
+      const uniqueCats = new Set(parseCategories(post.category));
+      uniqueCats.forEach(category => counts.set(category, (counts.get(category) || 0) + 1));
+    });
+    return {
+      availableCategories: ['All', ...Array.from(counts.keys())],
+      categoryCounts: counts,
+    };
   }, [posts]);
 
   const requestedCategory = searchParams.get('category') || 'All';
@@ -191,26 +197,73 @@ export const Blog: React.FC = () => {
       </section>
 
       {availableCategories.length > 2 && (
-        <nav aria-label="Filter journal by category" className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-2 px-5 pt-7 sm:px-8 lg:px-10">
-          {availableCategories.map(category => {
-            const active = selectedCategory === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                onClick={() => setSearchParams(category === 'All' ? {} : { category })}
-                aria-pressed={active}
-                className={
-                  active
-                    ? 'rounded-full bg-[#0f172b] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#faf8f5] dark:bg-[#faf8f5] dark:text-[#0f172b]'
-                    : 'rounded-full bg-[#0f172b]/[0.06] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#0f172b] transition-colors duration-200 hover:bg-[#003223]/[0.10] hover:text-[#003223] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] dark:bg-[#faf8f5]/[0.08] dark:text-[#faf8f5]/85 dark:hover:bg-[#faf8f5]/[0.14] dark:hover:text-[#8cc74f]'
-                }
+        <div className="mx-auto w-full max-w-7xl px-5 pt-6 sm:px-8 sm:pt-7 lg:px-10">
+          {/* Mobile: compact Filter by category dropdown */}
+          <div className="flex items-center gap-2.5 sm:hidden">
+            <div className="relative flex-1 min-w-0">
+              <SlidersHorizontal
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#0f172b]/65 dark:text-[#faf8f5]/65"
+              />
+              <label htmlFor="mobile-category-filter" className="sr-only">
+                Filter by category
+              </label>
+              <select
+                id="mobile-category-filter"
+                value={selectedCategory}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSearchParams(next === 'All' ? {} : { category: next });
+                }}
+                className="w-full appearance-none rounded-lg border border-[#0f172b]/15 bg-[#faf8f5] py-2.5 pl-9 pr-9 text-xs font-semibold uppercase tracking-[0.1em] text-[#0f172b] transition-colors focus:border-[#0f172b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] dark:border-[#faf8f5]/20 dark:bg-[#faf8f5]/[0.06] dark:text-[#faf8f5]"
               >
-                {category}
+                {availableCategories.map(category => {
+                  const count = category === 'All' ? posts.length : (categoryCounts.get(category) || 0);
+                  return (
+                    <option key={category} value={category} className="bg-[#faf8f5] text-[#0f172b] dark:bg-[#0f172b] dark:text-[#faf8f5]">
+                      {category === 'All' ? `Filter: All (${count})` : `${category} (${count})`}
+                    </option>
+                  );
+                })}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f172b]/65 dark:text-[#faf8f5]/65"
+              />
+            </div>
+            {selectedCategory !== 'All' && (
+              <button
+                type="button"
+                onClick={() => setSearchParams({})}
+                className="shrink-0 rounded-lg border border-[#0f172b]/15 px-3 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#0f172b] transition-colors hover:bg-[#0f172b]/[0.06] dark:border-[#faf8f5]/20 dark:text-[#faf8f5] dark:hover:bg-[#faf8f5]/[0.08]"
+              >
+                Reset
               </button>
-            );
-          })}
-        </nav>
+            )}
+          </div>
+
+          {/* Tablet & Desktop: full category filter bar */}
+          <nav aria-label="Filter journal by category" className="hidden flex-wrap items-center gap-2 sm:flex">
+            {availableCategories.map(category => {
+              const active = selectedCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setSearchParams(category === 'All' ? {} : { category })}
+                  aria-pressed={active}
+                  className={
+                    active
+                      ? 'rounded-full bg-[#0f172b] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#faf8f5] dark:bg-[#faf8f5] dark:text-[#0f172b]'
+                      : 'rounded-full bg-[#0f172b]/[0.06] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#0f172b] transition-colors duration-200 hover:bg-[#003223]/[0.10] hover:text-[#003223] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] dark:bg-[#faf8f5]/[0.08] dark:text-[#faf8f5]/85 dark:hover:bg-[#faf8f5]/[0.14] dark:hover:text-[#8cc74f]'
+                  }
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       )}
 
       <main className="max-w-7xl mx-auto w-full px-5 sm:px-8 lg:px-10 py-8 sm:py-10 lg:py-12">
