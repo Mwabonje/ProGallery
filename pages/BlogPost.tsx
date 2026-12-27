@@ -239,7 +239,7 @@ export const BlogPost: React.FC = () => {
   }
 
   return (
-    <article className="min-h-screen bg-[#faf8f5] dark:bg-[#0f172b] text-[#050505] dark:text-[#faf8f5] transition-colors duration-300">
+    <article className="min-h-screen bg-[#F7F4EE] dark:bg-[#0f172b] text-[#1F1714] dark:text-[#faf8f5] transition-colors duration-300">
       <SEO
         title={pageTitle}
         description={seoDescription}
@@ -255,7 +255,7 @@ export const BlogPost: React.FC = () => {
         structuredData={articleSchema}
       />
 
-      <header className="sticky top-0 z-50 border-b border-[#0f172b]/15 bg-[#faf8f5]/95 backdrop-blur-md dark:border-[#faf8f5]/15 dark:bg-[#0f172b]/95">
+      <header className="sticky top-0 z-50 border-b border-[#E6DFC6] bg-[#F7F4EE]/95 backdrop-blur-md dark:border-[#faf8f5]/15 dark:bg-[#0f172b]/95">
         <div className="mx-auto flex h-[58px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12">
           <Link to="/" className="group flex shrink-0 flex-col leading-none text-[#050505] dark:text-[#faf8f5]">
             <span className="font-editorial text-[25px] font-bold uppercase tracking-[-0.04em]">MWABONJE</span>
@@ -284,43 +284,7 @@ export const BlogPost: React.FC = () => {
         </nav>
       </header>
 
-      {/* Cinematic editorial masthead */}
-      <section className="relative isolate min-h-[420px] sm:min-h-[480px] lg:min-h-[520px] overflow-hidden bg-[#0f172b]">
-        {post.cover_image && (
-          <img
-            src={post.cover_image}
-            alt={post.title}
-            className="absolute inset-0 -z-20 h-full w-full object-cover object-[center_42%] sm:object-center"
-            loading="eager"
-            fetchPriority="high"
-            decoding="async"
-            width={1800}
-            height={900}
-          />
-        )}
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050505]/85 via-[#050505]/50 to-[#050505]/10" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#050505]/35 via-transparent to-black/10" />
-        <div className="mx-auto flex min-h-[440px] max-w-[1440px] items-end px-5 pb-8 pt-16 sm:min-h-[480px] sm:px-8 sm:pb-8 lg:min-h-[520px] lg:px-12 lg:pb-9">
-          <div className="max-w-3xl text-white">
-            <nav aria-label="Breadcrumb" className="mb-7 flex flex-wrap items-center gap-2 text-xs font-medium text-[#faf8f5]/85 sm:text-sm">
-              <Link to="/" className="hover:text-white">Home</Link><ChevronRight className="h-3 w-3" />
-              <Link to="/blog" className="hover:text-white">Journal</Link><ChevronRight className="h-3 w-3" />
-              <span>{categories[0] || 'Stories'}</span>
-            </nav>
-            {categories.length > 0 && (
-              <div className="mb-3 inline-flex rounded-md bg-[#faf8f5] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#050505]">
-                {categories[0]}
-              </div>
-            )}
-            <h1 className="max-w-[650px] font-editorial text-[32px] font-semibold leading-[1.04] tracking-[-0.035em] text-white sm:text-[38px] lg:text-[42px]">
-              {post.title}
-            </h1>
-            {post.excerpt && <p className="mt-3 max-w-[440px] text-[12px] leading-[1.55] text-white/90 sm:text-[13px]">{post.excerpt}</p>}
-          </div>
-        </div>
-      </section>
-
-      <div className="mx-auto grid max-w-[1240px] grid-cols-1 items-start gap-10 px-5 pb-20 pt-6 sm:px-8 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_285px] lg:gap-12 lg:px-10 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="mx-auto grid max-w-[1280px] grid-cols-1 items-start gap-10 px-5 pb-20 pt-6 sm:px-8 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_285px] lg:gap-12 lg:px-10 lg:pt-10 xl:grid-cols-[minmax(0,1fr)_300px]">
         
         <section className="order-0 rounded-xl border border-[#0f172b]/15 bg-[#faf8f5] p-4 dark:border-[#faf8f5]/15 dark:bg-[#faf8f5]/[0.04] lg:hidden">
           <details>
@@ -339,27 +303,67 @@ export const BlogPost: React.FC = () => {
             )}
           </details>
         </section>
-        <main className="order-1 min-w-0">
-          <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#0f172b]/15 pb-4 dark:border-[#faf8f5]/15">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-[#0f172b]/10 text-sm font-semibold text-[#0f172b] dark:bg-[#faf8f5]/10 dark:text-[#faf8f5]">
-                {(post.author || 'M').slice(0, 1).toUpperCase()}
+
+        <main className="order-1 min-w-0 space-y-6">
+          {/* Breadcrumb & category badge kept subtly above the cover photo */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#7A6E68] dark:text-[#faf8f5]/65">
+              <Link to="/" className="hover:text-[#1F1714] dark:hover:text-white transition-colors">Home</Link><ChevronRight className="h-3 w-3" />
+              <Link to="/blog" className="hover:text-[#1F1714] dark:hover:text-white transition-colors">Journal</Link><ChevronRight className="h-3 w-3" />
+              <span className="text-[#1F1714] dark:text-[#faf8f5]">{categories[0] || 'Stories'}</span>
+            </nav>
+            {categories.length > 0 && (
+              <div className="inline-flex rounded-md bg-[#1F1714] dark:bg-[#faf8f5] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#faf8f5] dark:text-[#0f172b]">
+                {categories[0]}
               </div>
-              <div>
-                <p className="text-xs font-bold text-[#050505] dark:text-[#faf8f5]">{`By ${post.author || 'Mwabonje'}`}</p>
-                <p className="mt-1 text-xs text-[#0f172b]/70 dark:text-[#faf8f5]/65">{`${formatArticleDate(post.date)} `}<span className="mx-1.5">·</span>{`${calculateReadingTime(post.content)} min read`}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 text-[#0f172b] dark:text-[#faf8f5] sm:gap-4">
-              <button type="button" onClick={() => window.print()} className="inline-flex min-h-10 items-center gap-2 rounded-full px-2 text-xs font-semibold transition-colors hover:bg-[#0f172b]/[0.06] hover:text-[#050505] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f172b] dark:hover:bg-[#faf8f5]/[0.08] dark:focus-visible:ring-[#faf8f5]" aria-label="Print article">
-                <Bookmark className="h-4 w-4" /><span className="hidden sm:inline">Save / Print</span>
-              </button>
-              <span className="h-5 w-px bg-[#0f172b]/20 dark:bg-[#faf8f5]/20" />
-              <span className="inline-flex min-h-10 items-center gap-2 rounded-full px-2 text-xs font-semibold"><Share2 className="h-4 w-4" />Share</span>
-            </div>
+            )}
           </div>
 
-          <div id="article-rich-content" className="min-w-0">
+          {/* Rounded cover image — matching Article Preview (no dark overlay or text on top) */}
+          {post.cover_image && (
+            <div className="aspect-video w-full rounded-2xl overflow-hidden shadow-md bg-[#E6DFC6]/40 dark:bg-white/5">
+              <img
+                src={post.cover_image}
+                alt={post.title}
+                className="w-full h-full object-cover"
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                width={1800}
+                height={1012}
+              />
+            </div>
+          )}
+
+          {/* Meta row + Title + Italic Excerpt — matching Article Preview */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[#7A6E68] dark:text-[#faf8f5]/65">
+                <span>{formatArticleDate(post.date)}</span>
+                <span>•</span>
+                <span>{post.author || 'Mwabonje'}</span>
+                <span>•</span>
+                <span>{`${calculateReadingTime(post.content)} min read`}</span>
+              </div>
+              <div className="flex items-center gap-2 text-[#7A6E68] dark:text-[#faf8f5]/75">
+                <button type="button" onClick={() => window.print()} className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-colors hover:bg-[#1F1714]/[0.06] hover:text-[#1F1714] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1714] dark:hover:bg-[#faf8f5]/[0.08] dark:hover:text-[#faf8f5] dark:focus-visible:ring-[#faf8f5]" aria-label="Print article">
+                  <Bookmark className="h-3.5 w-3.5" /><span className="hidden sm:inline">Save / Print</span>
+                </button>
+                <span className="h-4 w-px bg-[#E6DFC6] dark:bg-[#faf8f5]/20" />
+                <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2 text-xs font-semibold"><Share2 className="h-3.5 w-3.5" />Share</span>
+              </div>
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-serif font-bold text-[#1F1714] dark:text-[#faf8f5] leading-tight">
+              {post.title}
+            </h1>
+            {post.excerpt && (
+              <p className="text-base text-[#6D635D] dark:text-[#faf8f5]/75 italic leading-relaxed">
+                {post.excerpt}
+              </p>
+            )}
+          </div>
+
+          <div id="article-rich-content" className="min-w-0 pt-4 border-t border-[#E6DFC6] dark:border-[#faf8f5]/15">
             <BlogContentWithPinterest content={post.content} postTitle={post.title} pageUrl={pageUrl} />
           </div>
 
