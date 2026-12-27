@@ -62,6 +62,7 @@ export const BlogPost: React.FC = () => {
   const [scrollProgress, setScrollProgress] = useState(0);
   const [tocItems, setTocItems] = useState<TocItem[]>([]);
   const [activeHeading, setActiveHeading] = useState('');
+  const articleScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -84,6 +85,7 @@ export const BlogPost: React.FC = () => {
     }
 
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    articleScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     setLoading(true);
     setPost(null);
     setRelatedPosts([]);
@@ -125,12 +127,16 @@ export const BlogPost: React.FC = () => {
         while (usedIds.has(id)) id = `article-${baseId}-${suffix++}`;
         usedIds.add(id);
         heading.id = id;
-        heading.style.scrollMarginTop = '100px';
+        const isDesktop = window.matchMedia('(min-width: 1024px)').matches;
+        heading.style.scrollMarginTop = isDesktop ? '24px' : '100px';
         result.push({ id, text, level: 2 });
         return result;
       }, []);
 
       setTocItems(items);
+
+      const isDesktop = window.matchMedia('(min-width: 1024px)').matches;
+      const scrollRoot = isDesktop ? articleScrollRef.current : null;
 
       intersectionObserver?.disconnect();
       intersectionObserver = new IntersectionObserver((entries) => {
@@ -138,7 +144,7 @@ export const BlogPost: React.FC = () => {
           .filter(entry => entry.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
         if (visible[0]) setActiveHeading(visible[0].target.id);
-      }, { rootMargin: '-15% 0px -75% 0px', threshold: 0 });
+      }, { root: scrollRoot, rootMargin: '-10% 0px -75% 0px', threshold: 0 });
 
       headings.forEach(heading => intersectionObserver?.observe(heading));
     };
@@ -239,7 +245,7 @@ export const BlogPost: React.FC = () => {
   }
 
   return (
-    <article className="min-h-screen bg-[#F7F4EE] dark:bg-[#0f172b] text-[#1F1714] dark:text-[#faf8f5] transition-colors duration-300">
+    <article className="min-h-screen bg-[#F7F4EE] dark:bg-[#0f172b] text-[#1F1714] dark:text-[#faf8f5] transition-colors duration-300 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">
       <SEO
         title={pageTitle}
         description={seoDescription}
@@ -255,7 +261,7 @@ export const BlogPost: React.FC = () => {
         structuredData={articleSchema}
       />
 
-      <header className="sticky top-0 z-50 border-b border-[#E6DFC6] bg-[#F7F4EE]/95 backdrop-blur-md dark:border-[#faf8f5]/15 dark:bg-[#0f172b]/95">
+      <header className="sticky top-0 z-50 shrink-0 border-b border-[#E6DFC6] bg-[#F7F4EE]/95 backdrop-blur-md dark:border-[#faf8f5]/15 dark:bg-[#0f172b]/95">
         <div className="mx-auto flex h-[58px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12">
           <Link to="/" className="group flex shrink-0 flex-col leading-none text-[#050505] dark:text-[#faf8f5]">
             <span className="font-editorial text-[25px] font-bold uppercase tracking-[-0.04em]">MWABONJE</span>
@@ -284,7 +290,7 @@ export const BlogPost: React.FC = () => {
         </nav>
       </header>
 
-      <div className="mx-auto grid max-w-[1280px] grid-cols-1 items-start gap-10 px-5 pb-20 pt-6 sm:px-8 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_285px] lg:gap-12 lg:px-10 lg:pt-10 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="mx-auto grid w-full max-w-[1280px] grid-cols-1 items-start gap-10 px-5 pb-20 pt-6 sm:px-8 sm:pt-8 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_285px] lg:items-stretch lg:gap-12 lg:overflow-hidden lg:px-10 lg:pb-0 lg:pt-10 xl:grid-cols-[minmax(0,1fr)_300px]">
         
         <section className="order-0 rounded-xl border border-[#0f172b]/15 bg-[#faf8f5] p-4 dark:border-[#faf8f5]/15 dark:bg-[#faf8f5]/[0.04] lg:hidden">
           <details>
@@ -304,9 +310,9 @@ export const BlogPost: React.FC = () => {
           </details>
         </section>
 
-        <main className="order-1 min-w-0 space-y-6">
+        <main className="order-1 min-w-0 space-y-6 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:space-y-4">
           {/* Breadcrumb & category badge kept subtly above the cover photo */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
             <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#7A6E68] dark:text-[#faf8f5]/65">
               <Link to="/" className="hover:text-[#1F1714] dark:hover:text-white transition-colors">Home</Link><ChevronRight className="h-3 w-3" />
               <Link to="/blog" className="hover:text-[#1F1714] dark:hover:text-white transition-colors">Journal</Link><ChevronRight className="h-3 w-3" />
@@ -319,6 +325,10 @@ export const BlogPost: React.FC = () => {
             )}
           </div>
 
+          <div
+            ref={articleScrollRef}
+            className="min-w-0 space-y-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pb-20 lg:pr-3 lg:[scrollbar-width:thin] lg:[scrollbar-color:rgba(31,23,20,0.18)_transparent] dark:lg:[scrollbar-color:rgba(250,248,245,0.2)_transparent]"
+          >
           {/* Rounded cover image — matching Article Preview (no dark overlay or text on top) */}
           {post.cover_image && (
             <div className="aspect-video w-full rounded-2xl overflow-hidden shadow-md bg-[#E6DFC6]/40 dark:bg-white/5">
@@ -397,9 +407,10 @@ export const BlogPost: React.FC = () => {
               </div>
             </section>
           )}
+          </div>
         </main>
 
-        <aside className="order-2 min-w-0 space-y-5 lg:pt-0">
+        <aside className="order-2 min-w-0 space-y-5 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pb-20 lg:pr-1 lg:pt-0 lg:[scrollbar-width:thin] lg:[scrollbar-color:rgba(31,23,20,0.12)_transparent] dark:lg:[scrollbar-color:rgba(250,248,245,0.14)_transparent]">
           <section className="hidden rounded-xl border border-[#0f172b]/15 bg-[#faf8f5] p-4 shadow-[0_2px_10px_rgba(15,23,43,0.045)] dark:border-[#faf8f5]/15 dark:bg-[#faf8f5]/[0.04] lg:block lg:self-start">
             <div className="mb-4 flex items-center gap-3"><List className="h-5 w-5 text-[#0f172b]" /><h2 className="font-editorial text-xl font-semibold text-[#050505] dark:text-[#faf8f5]">Table of Contents</h2></div>
             {tocItems.length ? (
