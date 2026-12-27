@@ -280,13 +280,13 @@ export const BlogPost: React.FC = () => {
             <a href="https://mwabonjebooking.netlify.app/" target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0f172b] px-5 text-[10px] font-semibold uppercase tracking-wider text-[#faf8f5] transition hover:bg-[#050505] sm:px-6">ENQUIRE <ArrowUpRight className="h-3.5 w-3.5" /></a>
           </div>
         </div>
-        <nav aria-label="Mobile navigation" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-[#0f172b]/15 px-3 py-2.5 lg:hidden dark:border-[#faf8f5]/15">
-          <Link to="/" className="text-[10px] uppercase text-[#0f172b] dark:text-[#faf8f5]/80">Home</Link>
-          <Link to="/#work" className="text-[10px] uppercase text-[#0f172b] dark:text-[#faf8f5]/80">Portfolio</Link>
-          <Link to="/?category=FILMS#work" className="text-[10px] uppercase text-[#0f172b] dark:text-[#faf8f5]/80">Films</Link>
-          <Link to="/blog" className="text-[10px] font-semibold uppercase text-[#0f172b] dark:text-[#faf8f5]">Journal</Link>
-          <Link to="/about" className="text-[10px] uppercase text-[#0f172b] dark:text-[#faf8f5]/80">About</Link>
-          <Link to="/faq" className="text-[9px] font-medium uppercase tracking-[0.08em] text-[#0f172b] dark:text-[#faf8f5]/80">FAQ</Link>
+        <nav aria-label="Mobile navigation" className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 border-t border-[#0f172b]/15 px-2 py-0.5 lg:hidden dark:border-[#faf8f5]/15">
+          <Link to="/" className="inline-flex min-h-[38px] touch-manipulation items-center px-2 text-[10px] uppercase text-[#0f172b] transition-opacity active:opacity-60 dark:text-[#faf8f5]/80">Home</Link>
+          <Link to="/#work" className="inline-flex min-h-[38px] touch-manipulation items-center px-2 text-[10px] uppercase text-[#0f172b] transition-opacity active:opacity-60 dark:text-[#faf8f5]/80">Portfolio</Link>
+          <Link to="/?category=FILMS#work" className="inline-flex min-h-[38px] touch-manipulation items-center px-2 text-[10px] uppercase text-[#0f172b] transition-opacity active:opacity-60 dark:text-[#faf8f5]/80">Films</Link>
+          <Link to="/blog" className="inline-flex min-h-[38px] touch-manipulation items-center px-2 text-[10px] font-semibold uppercase text-[#0f172b] transition-opacity active:opacity-60 dark:text-[#faf8f5]">Journal</Link>
+          <Link to="/about" className="inline-flex min-h-[38px] touch-manipulation items-center px-2 text-[10px] uppercase text-[#0f172b] transition-opacity active:opacity-60 dark:text-[#faf8f5]/80">About</Link>
+          <Link to="/faq" className="inline-flex min-h-[38px] touch-manipulation items-center px-2 text-[10px] uppercase text-[#0f172b] transition-opacity active:opacity-60 dark:text-[#faf8f5]/80">FAQ</Link>
         </nav>
       </header>
 
