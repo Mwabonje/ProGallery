@@ -116,6 +116,13 @@ export const Blog: React.FC = () => {
     </Link>
   );
 
+  const titleUnderlineBase =
+    "box-decoration-clone bg-gradient-to-r from-current to-current bg-[length:0%_1px] bg-[position:0_calc(100%-1px)] bg-no-repeat pb-[2px] transition-[color,background-size] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none hover:text-[#003223] hover:bg-[length:100%_1px] focus-visible:text-[#003223] focus-visible:bg-[length:100%_1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] focus-visible:ring-offset-2 focus-visible:ring-offset-[#faf8f5] dark:hover:text-[#8cc74f] dark:focus-visible:text-[#8cc74f] dark:focus-visible:ring-offset-[#0f172b]";
+  const cardTitleLinkClass = `${titleUnderlineBase} group-hover:text-[#003223] group-hover:bg-[length:100%_1px] dark:group-hover:text-[#8cc74f]`;
+  const popularTitleLinkClass = `${titleUnderlineBase} group-hover/popular:text-[#003223] group-hover/popular:bg-[length:100%_1px] dark:group-hover/popular:text-[#8cc74f]`;
+  const featuredTitleLinkClass =
+    "box-decoration-clone bg-gradient-to-r from-current to-current bg-[length:0%_1.5px] bg-[position:0_calc(100%-2px)] bg-no-repeat pb-[3px] transition-[color,background-size] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none hover:text-[#003223] hover:bg-[length:100%_1.5px] group-hover/featured:text-[#003223] group-hover/featured:bg-[length:100%_1.5px] focus-visible:text-[#003223] focus-visible:bg-[length:100%_1.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] focus-visible:ring-offset-2 focus-visible:ring-offset-[#faf8f5] dark:hover:text-[#8cc74f] dark:group-hover/featured:text-[#8cc74f] dark:focus-visible:text-[#8cc74f] dark:focus-visible:ring-offset-[#0f172b]";
+
   const blogSchema = {
     "@context": "https://schema.org",
     "@graph": [
@@ -232,7 +239,7 @@ export const Blog: React.FC = () => {
                     </>)}
                     <div className="px-1">
                       <p className="mb-2 text-[10px] text-[#0f172b] dark:text-slate-400">{formatDate(post.date)} <span className="mx-1">·</span> {calculateReadingTime(post.content)} min read</p>
-                      <h3 className="font-editorial text-2xl leading-tight text-[#050505] dark:text-[#faf8f5]">{storyLink(post, "transition-colors duration-200 hover:text-[#003223] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] dark:hover:text-[#8cc74f]", post.title)}</h3>
+                      <h3 className="font-editorial text-2xl leading-tight text-[#050505] dark:text-[#faf8f5]">{storyLink(post, cardTitleLinkClass, post.title)}</h3>
                       {post.excerpt && <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[#0f172b] dark:text-slate-300">{post.excerpt}</p>}
                     </div>
                   </article>
@@ -252,14 +259,14 @@ export const Blog: React.FC = () => {
           <>
             {/* Featured story */}
             {featuredPost && (
-              <section className="grid grid-cols-1 lg:grid-cols-[1.55fr_0.9fr] gap-7 lg:gap-10 items-center mb-10 sm:mb-14">
-                {storyLink(featuredPost, "group block relative overflow-hidden rounded-md aspect-[16/9] lg:aspect-[1.55/1] bg-[#faf8f5]", <>
-                  {featuredPost.cover_image && <img src={featuredPost.cover_image} alt={featuredPost.title} loading="eager" fetchPriority="high" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.025]" />}
+              <section className="group/featured grid grid-cols-1 lg:grid-cols-[1.55fr_0.9fr] gap-7 lg:gap-10 items-center mb-10 sm:mb-14">
+                {storyLink(featuredPost, "block relative overflow-hidden rounded-md aspect-[16/9] lg:aspect-[1.55/1] bg-[#faf8f5]", <>
+                  {featuredPost.cover_image && <img src={featuredPost.cover_image} alt={featuredPost.title} loading="eager" fetchPriority="high" className="w-full h-full object-cover transition-transform duration-700 group-hover/featured:scale-[1.025]" />}
                 </>)}
                 <div className="lg:py-4">
                   <span className="inline-flex px-3 py-1 rounded-full bg-[#0f172b] text-[#faf8f5] text-[9px] font-bold tracking-[0.16em] uppercase mb-4">Featured Story</span>
-                  <h2 className="font-editorial text-3xl sm:text-4xl lg:text-[42px] leading-[1.06] text-[#050505] dark:text-[#faf8f5]">
-                    {storyLink(featuredPost, "hover:text-[#050505] dark:hover:text-amber-200 transition-colors", featuredPost.title)}
+                  <h2 className="font-editorial text-3xl sm:text-4xl lg:text-[42px] leading-[1.08] text-[#050505] dark:text-[#faf8f5]">
+                    {storyLink(featuredPost, featuredTitleLinkClass, featuredPost.title)}
                   </h2>
                   <p className="mt-4 text-sm sm:text-[15px] leading-relaxed text-[#0f172b] dark:text-slate-300 line-clamp-3">{featuredPost.excerpt}</p>
                   <div className="mt-5 flex items-center gap-3">
@@ -289,7 +296,7 @@ export const Blog: React.FC = () => {
                       </>)}
                       <div className="pt-3 px-1">
                         {parseCategories(post.category).slice(0, 1).map(cat => <span key={cat} className="inline-block bg-[#0f172b] text-[#faf8f5] rounded px-2 py-1 text-[9px] font-bold tracking-wider uppercase mb-2">{cat}</span>)}
-                        <h3 className="font-editorial text-[23px] leading-[1.08] text-[#050505] dark:text-[#faf8f5]">{storyLink(post, "transition-colors duration-200 hover:text-[#003223] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] dark:hover:text-[#8cc74f]", post.title)}</h3>
+                        <h3 className="font-editorial text-[23px] leading-[1.12] text-[#050505] dark:text-[#faf8f5]">{storyLink(post, cardTitleLinkClass, post.title)}</h3>
                         <p className="mt-2 text-xs leading-relaxed text-[#0f172b] dark:text-slate-300 line-clamp-2">{post.excerpt}</p>
                         <p className="mt-3 text-[11px] text-[#0f172b] dark:text-slate-400">{formatDate(post.date)} <span className="mx-1.5">·</span> {calculateReadingTime(post.content)} min read</p>
                       </div>
@@ -319,7 +326,7 @@ export const Blog: React.FC = () => {
                       <article key={post.id} className="group/popular flex items-center gap-4 min-w-0 rounded-lg p-2 -mx-2 transition-colors duration-200 hover:bg-[#003223]/[0.045] dark:hover:bg-[#faf8f5]/[0.07]">
                         {post.cover_image && storyLink(post, "w-20 h-16 sm:w-[88px] sm:h-[68px] shrink-0 overflow-hidden rounded-md", <img src={post.cover_image} alt="" loading="lazy" className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover/popular:scale-105" />)}
                         <div className="min-w-0">
-                          <h3 className="font-editorial text-lg sm:text-xl leading-[1.12] text-[#050505] dark:text-[#faf8f5]">{storyLink(post, "transition-colors duration-200 hover:text-[#003223] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] dark:hover:text-[#8cc74f]", post.title)}</h3>
+                          <h3 className="font-editorial text-lg sm:text-xl leading-[1.15] text-[#050505] dark:text-[#faf8f5]">{storyLink(post, popularTitleLinkClass, post.title)}</h3>
                           <p className="mt-1.5 text-[11px] text-[#0f172b] transition-colors duration-200 group-hover/popular:text-[#003223] dark:text-slate-400 dark:group-hover/popular:text-[#8cc74f]">{formatDate(post.date)} <span className="mx-1">·</span> {calculateReadingTime(post.content)} min read</p>
                         </div>
                       </article>
@@ -346,7 +353,7 @@ export const Blog: React.FC = () => {
                         {post.cover_image && <img src={post.cover_image} alt={post.title} loading="lazy" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />}
                       </>)}
                       <p className="text-[10px] text-[#0f172b] dark:text-slate-400 mb-2">{formatDate(post.date)} <span className="mx-1">·</span> {calculateReadingTime(post.content)} min read</p>
-                      <h3 className="font-editorial text-2xl leading-tight text-[#050505] dark:text-[#faf8f5]">{storyLink(post, "transition-colors duration-200 hover:text-[#003223] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8cc74f] dark:hover:text-[#8cc74f]", post.title)}</h3>
+                      <h3 className="font-editorial text-2xl leading-tight text-[#050505] dark:text-[#faf8f5]">{storyLink(post, cardTitleLinkClass, post.title)}</h3>
                       <p className="mt-2 text-sm leading-relaxed text-[#0f172b] dark:text-slate-300 line-clamp-2">{post.excerpt}</p>
                     </article>
                   ))}
