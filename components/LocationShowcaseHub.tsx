@@ -26,22 +26,22 @@ export const LocationShowcaseHub: React.FC<LocationShowcaseHubProps> = ({
   };
 
   return (
-    <div className="w-full not-prose mb-10">
+    <div className="hidden md:block w-full not-prose mb-10">
       {/* Location Filter Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-slate-200/60 dark:border-slate-800">
-        <div className="flex items-center gap-2">
-          <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 font-sans">
-            Coastal Destinations:
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 font-sans">
+            Coastal Destinations
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto sm:overflow-visible -mx-6 px-6 sm:mx-0 sm:px-0 pb-1 sm:pb-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {/* All Coast option */}
           <button
             type="button"
             onClick={() => onSelectLocation('all')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer ${
+            className={`whitespace-nowrap shrink-0 px-3 py-1.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer ${
               selectedLocation === 'all'
                 ? 'bg-emerald-700 text-white shadow-xs dark:bg-emerald-600'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -58,7 +58,7 @@ export const LocationShowcaseHub: React.FC<LocationShowcaseHubProps> = ({
                 key={dest.id}
                 type="button"
                 onClick={() => onSelectLocation(dest.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`whitespace-nowrap shrink-0 px-3 py-1.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1.5 ${
                   isSelected
                     ? 'bg-emerald-700 text-white shadow-xs dark:bg-emerald-600'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'

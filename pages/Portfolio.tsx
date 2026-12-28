@@ -83,7 +83,7 @@ const CardMedia = ({ gallery, index = 99 }: { gallery: PortfolioGallery; index?:
           priority={index < 3 ? 'above-fold' : 'lazy'}
           containerClassName="relative w-full h-full overflow-hidden bg-slate-900"
           placeholderClassName="opacity-80"
-          className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transform-none"
+          className="w-full h-full object-cover object-[50%_28%] md:object-center transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transform-none"
           onFinalError={() => setHasError(true)}
         />
       ) : (
@@ -98,6 +98,51 @@ const CardMedia = ({ gallery, index = 99 }: { gallery: PortfolioGallery; index?:
       )}
     </div>
   );
+};
+
+const getMobileBannerCopy = (category?: string): { left: string; right: string } => {
+  const raw = (category || '').toUpperCase();
+  const key = normalizePortfolioCategory(category || '');
+  if (key === 'PORTRAITS' && !raw.includes('PLACE')) {
+    return {
+      left: 'Seen honestly,\nfree and whole.',
+      right: 'Natural light.\nTrue presence.',
+    };
+  }
+  if (key === 'COUPLES' || raw.includes('COUPLE')) {
+    return {
+      left: 'For those who\nlove deeply.',
+      right: 'Raw warmth.\nReal moments.',
+    };
+  }
+  if (key === 'WEDDING' || raw.includes('WEDDING')) {
+    return {
+      left: 'Sacred vows\nby the ocean.',
+      right: 'Timeless joy.\nReal emotion.',
+    };
+  }
+  if (key === 'AIRBNB' || raw.includes('HOSPITALITY') || raw.includes('AIRBNB') || raw.includes('HOTEL')) {
+    return {
+      left: 'Spaces shaped\nby coast light.',
+      right: 'Calm interiors.\nMade to linger.',
+    };
+  }
+  if (key === 'PLACES' || raw.includes('PLACE')) {
+    return {
+      left: 'Stories along\nthe shoreline.',
+      right: 'Salt, stone &\nliving culture.',
+    };
+  }
+  if (key === 'FILMS' || raw.includes('FILM')) {
+    return {
+      left: 'Motion woven\nwith sound.',
+      right: 'Short films.\nLasting mood.',
+    };
+  }
+  return {
+    left: 'Captured on\nKenya’s coast.',
+    right: 'Honest frames.\nMade to endure.',
+  };
 };
 
 const renderHeroTitle = (title: string) => {
@@ -644,8 +689,8 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
       </section>
 
       {/* Portfolio Showcase Section */}
-      <section id="work" className="py-24 px-6 md:px-12 max-w-7xl mx-auto">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-8 pb-6 border-b border-slate-200/60 dark:border-slate-800 gap-6 lg:gap-8">
+      <section id="work" className="pt-14 pb-20 md:py-24 px-6 md:px-12 max-w-7xl mx-auto">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-0 pb-6 md:mb-8 md:pb-6 border-b-0 md:border-b border-slate-200/60 dark:border-slate-800 gap-4 lg:gap-8">
           <div className="lg:max-w-md shrink-0">
             <h2 className="font-serif text-3xl md:text-5xl font-normal text-slate-900 dark:text-white tracking-tight mb-3">
               Selected Works
@@ -655,8 +700,27 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
             </p>
           </div>
 
-          {/* Filter Categories */}
-          <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-2 lg:justify-end" role="group" aria-label="Filter galleries by category">
+          {/* Mobile active-filter indicator & reset (categories live in the hamburger menu on mobile) */}
+          {selectedCategory.toUpperCase() !== 'ALL' && (
+            <div className="flex md:hidden items-center justify-between gap-3 pt-1">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300">
+                Showing:{' '}
+                <strong className="text-slate-950 dark:text-white">
+                  {categories.find(c => c.value.toUpperCase() === selectedCategory.toUpperCase())?.label || selectedCategory}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCategorySelect('ALL')}
+                className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-900 dark:text-white underline underline-offset-4 cursor-pointer shrink-0 active:opacity-60"
+              >
+                Show all
+              </button>
+            </div>
+          )}
+
+          {/* Filter Categories (tablet & desktop) */}
+          <div className="hidden md:flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-2 lg:justify-end" role="group" aria-label="Filter galleries by category">
             {categories.map((cat) => {
               const isActive = selectedCategory.toUpperCase() === cat.value.toUpperCase();
               return (
@@ -706,10 +770,12 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="-mx-6 flex flex-col gap-0 md:mx-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-8">
             {filteredGalleries.map((gallery, index) => {
               const displayCategory = gallery.baseCategory || 'PHOTOGRAPHY';
               const slug = generateSlug(gallery.client_name);
+              const cleanTitle = getCleanGalleryTitle(gallery);
+              const mobileCopy = getMobileBannerCopy(gallery.baseCategory || gallery.category);
 
               return (
                 <Link
@@ -718,16 +784,44 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
                   data-gallery-id={gallery.id}
                   to={`/${slug}`}
                   onClick={() => handleGalleryClick(slug, gallery.id)}
-                  className="group relative block aspect-[4/5] rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 bg-slate-100 dark:bg-slate-900 border border-slate-200/40 dark:border-slate-800 scroll-mt-24"
+                  className="group relative block h-[250px] min-[390px]:h-[270px] w-full overflow-hidden rounded-none bg-slate-900 scroll-mt-24 md:h-auto md:aspect-[4/5] md:rounded-xl md:border md:border-slate-200/40 md:bg-slate-100 md:shadow-sm md:transition-all md:duration-500 md:hover:shadow-xl dark:md:border-slate-800 dark:md:bg-slate-900"
                 >
-                  {/* Card Media Image or Video */}
+                  {/* Card Media Image or Video (full color) */}
                   <CardMedia gallery={gallery} index={index} />
 
-                  {/* Gentle Gradient Shadow on Lower Half */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent pointer-events-none" />
+                  {/* Mobile: soft lower-half gradient vignette preserving bright faces & vibrant full-color photography */}
+                  <div
+                    aria-hidden="true"
+                    className="md:hidden absolute inset-0 bg-gradient-to-t from-black/70 via-black/18 to-black/5 pointer-events-none"
+                  />
 
-                  {/* Top Badges */}
-                  <div className="absolute top-4 left-4 right-4 z-10 flex items-center justify-between pointer-events-none">
+                  {/* Mobile: lower-anchored 3-column editorial lockup with flanking micro-copy & outlined Discover button */}
+                  <div className="md:hidden absolute inset-0 z-10 flex items-end justify-center px-3 pb-4 min-[390px]:px-4 min-[390px]:pb-5">
+                    <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 min-[390px]:gap-2.5">
+                      <p className="whitespace-pre-line text-right font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                        {mobileCopy.left}
+                      </p>
+
+                      <div className="flex max-w-[168px] min-[390px]:max-w-[196px] flex-col items-center gap-2 text-center">
+                        <h3 className="font-sans text-[18px] min-[390px]:text-[21px] font-extrabold uppercase leading-[0.98] tracking-[0.02em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)] [text-wrap:balance]">
+                          {cleanTitle}
+                        </h3>
+                        <span className="inline-flex min-h-[28px] items-center justify-center border border-white/90 bg-black/20 px-4 py-1 font-sans text-[8px] font-medium uppercase tracking-[0.2em] text-white backdrop-blur-[2px] transition-colors duration-200 group-hover:bg-white group-hover:text-slate-950 group-active:bg-white group-active:text-slate-950 whitespace-nowrap">
+                          Discover
+                        </span>
+                      </div>
+
+                      <p className="whitespace-pre-line text-left font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                        {mobileCopy.right}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Desktop: gentle gradient shadow on lower half */}
+                  <div className="hidden md:block absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent pointer-events-none" />
+
+                  {/* Desktop: top badges */}
+                  <div className="hidden md:flex absolute top-4 left-4 right-4 z-10 items-center justify-between pointer-events-none">
                     <span className="inline-block px-3 py-1 rounded-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md text-[10px] font-bold tracking-widest uppercase text-slate-900 dark:text-white shadow-sm border border-black/5 dark:border-white/10">
                       {displayCategory}
                     </span>
@@ -739,11 +833,11 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
                     )}
                   </div>
 
-                  {/* Bottom Information */}
-                  <div className="absolute bottom-0 inset-x-0 p-6 z-10 flex items-end justify-between">
+                  {/* Desktop: bottom information */}
+                  <div className="hidden md:flex absolute bottom-0 inset-x-0 p-6 z-10 items-end justify-between">
                     <div>
                       <h3 className="font-serif text-2xl md:text-3xl font-medium text-white tracking-wide group-hover:translate-x-1 transition-transform duration-300">
-                        {getCleanGalleryTitle(gallery)}
+                        {cleanTitle}
                       </h3>
                       <p className="text-slate-300 text-xs tracking-wider uppercase mt-1 font-sans">
                         View Gallery
