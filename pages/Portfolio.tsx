@@ -593,6 +593,37 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
         return matching.length > 0 ? matching : categoryFiltered;
       })();
 
+  const usedMobileCoverUrls = new Set<string>();
+  const mobileCategoryBanners = categories
+    .filter(cat => cat.value !== 'ALL')
+    .map(cat => {
+      const items = galleries.filter(g => matchesPortfolioCategory(g.baseCategory || g.category, cat.value));
+      if (items.length === 0) return null;
+
+      const isImageCover = (g: PortfolioGallery) =>
+        Boolean(g.coverUrl) && !g.coverType?.startsWith('video');
+      const coverGallery =
+        items.find(g => isImageCover(g) && g.coverUrl && !usedMobileCoverUrls.has(g.coverUrl)) ||
+        items.find(g => g.coverUrl && !usedMobileCoverUrls.has(g.coverUrl)) ||
+        items.find(g => isImageCover(g)) ||
+        items.find(g => Boolean(g.coverUrl)) ||
+        items[0];
+
+      if (coverGallery?.coverUrl) {
+        usedMobileCoverUrls.add(coverGallery.coverUrl);
+      }
+
+      return {
+        ...cat,
+        count: items.length,
+        coverGallery,
+        mobileCopy: getMobileBannerCopy(cat.value),
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  const isMobileCategoryView = selectedCategory.toUpperCase() === 'ALL' && mobileCategoryBanners.length > 0;
+
   // Hero Background image: prioritize configured hero image or top portfolio gallery image
   const firstPortfolioCover = galleries.find(g => g.coverUrl)?.coverUrl || null;
   const heroBg = heroImageUrl || firstPortfolioCover || REAL_HERO_IMAGE_URL;
@@ -689,7 +720,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
       </section>
 
       {/* Portfolio Showcase Section */}
-      <section id="work" className="pt-14 pb-20 md:py-24 px-6 md:px-12 max-w-7xl mx-auto">
+      <section id="work" className="pt-14 pb-0 md:py-24 px-6 md:px-12 max-w-7xl mx-auto">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-0 pb-6 md:mb-8 md:pb-6 border-b-0 md:border-b border-slate-200/60 dark:border-slate-800 gap-4 lg:gap-8">
           <div className="lg:max-w-md shrink-0">
             <h2 className="font-serif text-3xl md:text-5xl font-normal text-slate-900 dark:text-white tracking-tight mb-3">
@@ -770,88 +801,139 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
             </button>
           </div>
         ) : (
-          <div className="-mx-6 flex flex-col gap-0 md:mx-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-8">
-            {filteredGalleries.map((gallery, index) => {
-              const displayCategory = gallery.baseCategory || 'PHOTOGRAPHY';
-              const slug = generateSlug(gallery.client_name);
-              const cleanTitle = getCleanGalleryTitle(gallery);
-              const mobileCopy = getMobileBannerCopy(gallery.baseCategory || gallery.category);
+          <>
+            {/* Mobile: full-bleed full-color category banners when browsing All (matching reference layout) */}
+            {isMobileCategoryView && (
+              <div className="md:hidden -mx-6 flex flex-col gap-0">
+                {mobileCategoryBanners.map((cat, index) => (
+                  <a
+                    key={cat.value}
+                    href={`/?category=${encodeURIComponent(cat.value)}#work`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleCategorySelect(cat.value);
+                      document.getElementById('work')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="group relative block aspect-[4/5] w-full overflow-hidden rounded-none bg-slate-900"
+                  >
+                    <CardMedia gallery={cat.coverGallery} index={index} />
 
-              return (
-                <Link
-                  key={gallery.id}
-                  id={`gallery-item-${slug}`}
-                  data-gallery-id={gallery.id}
-                  to={`/${slug}`}
-                  onClick={() => handleGalleryClick(slug, gallery.id)}
-                  className="group relative block h-[250px] min-[390px]:h-[270px] w-full overflow-hidden rounded-none bg-slate-900 scroll-mt-24 md:h-auto md:aspect-[4/5] md:rounded-xl md:border md:border-slate-200/40 md:bg-slate-100 md:shadow-sm md:transition-all md:duration-500 md:hover:shadow-xl dark:md:border-slate-800 dark:md:bg-slate-900"
-                >
-                  {/* Card Media Image or Video (full color) */}
-                  <CardMedia gallery={gallery} index={index} />
+                    {/* Soft lower-half gradient vignette preserving bright faces & vibrant full-color photography */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/18 to-black/5 pointer-events-none"
+                    />
 
-                  {/* Mobile: soft lower-half gradient vignette preserving bright faces & vibrant full-color photography */}
-                  <div
-                    aria-hidden="true"
-                    className="md:hidden absolute inset-0 bg-gradient-to-t from-black/70 via-black/18 to-black/5 pointer-events-none"
-                  />
+                    {/* Lower-anchored 3-column editorial lockup with flanking micro-copy & outlined Discover button */}
+                    <div className="absolute inset-0 z-10 flex items-end justify-center px-3 pb-4 min-[390px]:px-4 min-[390px]:pb-5">
+                      <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 min-[390px]:gap-2.5">
+                        <p className="whitespace-pre-line text-right font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                          {cat.mobileCopy.left}
+                        </p>
 
-                  {/* Mobile: lower-anchored 3-column editorial lockup with flanking micro-copy & outlined Discover button */}
-                  <div className="md:hidden absolute inset-0 z-10 flex items-end justify-center px-3 pb-4 min-[390px]:px-4 min-[390px]:pb-5">
-                    <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 min-[390px]:gap-2.5">
-                      <p className="whitespace-pre-line text-right font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
-                        {mobileCopy.left}
-                      </p>
+                        <div className="flex max-w-[168px] min-[390px]:max-w-[196px] flex-col items-center gap-2 text-center">
+                          <h3 className="font-sans text-[19px] min-[390px]:text-[22px] font-extrabold uppercase leading-[0.98] tracking-[0.02em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)] [text-wrap:balance]">
+                            {cat.label}
+                          </h3>
+                          <span className="inline-flex min-h-[28px] items-center justify-center border border-white/90 bg-black/20 px-4 py-1 font-sans text-[8px] font-medium uppercase tracking-[0.2em] text-white backdrop-blur-[2px] transition-colors duration-200 group-hover:bg-white group-hover:text-slate-950 group-active:bg-white group-active:text-slate-950 whitespace-nowrap">
+                            Discover
+                          </span>
+                        </div>
 
-                      <div className="flex max-w-[168px] min-[390px]:max-w-[196px] flex-col items-center gap-2 text-center">
-                        <h3 className="font-sans text-[18px] min-[390px]:text-[21px] font-extrabold uppercase leading-[0.98] tracking-[0.02em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)] [text-wrap:balance]">
+                        <p className="whitespace-pre-line text-left font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                          {cat.mobileCopy.right}
+                        </p>
+                      </div>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            )}
+
+            {/* Desktop always shows the 3-column gallery grid; mobile shows individual galleries inside a selected category */}
+            <div className={`${isMobileCategoryView ? 'hidden md:grid' : '-mx-6 flex flex-col gap-0 md:mx-0 md:grid'} md:grid-cols-2 lg:grid-cols-3 md:gap-8`}>
+              {filteredGalleries.map((gallery, index) => {
+                const displayCategory = gallery.baseCategory || 'PHOTOGRAPHY';
+                const slug = generateSlug(gallery.client_name);
+                const cleanTitle = getCleanGalleryTitle(gallery);
+                const mobileCopy = getMobileBannerCopy(gallery.baseCategory || gallery.category);
+
+                return (
+                  <Link
+                    key={gallery.id}
+                    id={`gallery-item-${slug}`}
+                    data-gallery-id={gallery.id}
+                    to={`/${slug}`}
+                    onClick={() => handleGalleryClick(slug, gallery.id)}
+                    className="group relative block aspect-[4/5] w-full overflow-hidden rounded-none bg-slate-900 scroll-mt-24 md:rounded-xl md:border md:border-slate-200/40 md:bg-slate-100 md:shadow-sm md:transition-all md:duration-500 md:hover:shadow-xl dark:md:border-slate-800 dark:md:bg-slate-900"
+                  >
+                    {/* Card Media Image or Video (full color) */}
+                    <CardMedia gallery={gallery} index={index} />
+
+                    {/* Mobile: soft lower-half gradient vignette preserving bright faces & vibrant full-color photography */}
+                    <div
+                      aria-hidden="true"
+                      className="md:hidden absolute inset-0 bg-gradient-to-t from-black/70 via-black/18 to-black/5 pointer-events-none"
+                    />
+
+                    {/* Mobile: lower-anchored 3-column editorial lockup with flanking micro-copy & outlined Discover button */}
+                    <div className="md:hidden absolute inset-0 z-10 flex items-end justify-center px-3 pb-4 min-[390px]:px-4 min-[390px]:pb-5">
+                      <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 min-[390px]:gap-2.5">
+                        <p className="whitespace-pre-line text-right font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                          {mobileCopy.left}
+                        </p>
+
+                        <div className="flex max-w-[168px] min-[390px]:max-w-[196px] flex-col items-center gap-2 text-center">
+                          <h3 className="font-sans text-[18px] min-[390px]:text-[21px] font-extrabold uppercase leading-[0.98] tracking-[0.02em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)] [text-wrap:balance]">
+                            {cleanTitle}
+                          </h3>
+                          <span className="inline-flex min-h-[28px] items-center justify-center border border-white/90 bg-black/20 px-4 py-1 font-sans text-[8px] font-medium uppercase tracking-[0.2em] text-white backdrop-blur-[2px] transition-colors duration-200 group-hover:bg-white group-hover:text-slate-950 group-active:bg-white group-active:text-slate-950 whitespace-nowrap">
+                            Discover
+                          </span>
+                        </div>
+
+                        <p className="whitespace-pre-line text-left font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                          {mobileCopy.right}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Desktop: gentle gradient shadow on lower half */}
+                    <div className="hidden md:block absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent pointer-events-none" />
+
+                    {/* Desktop: top badges */}
+                    <div className="hidden md:flex absolute top-4 left-4 right-4 z-10 items-center justify-between pointer-events-none">
+                      <span className="inline-block px-3 py-1 rounded-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md text-[10px] font-bold tracking-widest uppercase text-slate-900 dark:text-white shadow-sm border border-black/5 dark:border-white/10">
+                        {displayCategory}
+                      </span>
+                      {getGalleryLocationLabel(gallery) && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-md text-[10px] font-medium tracking-wider uppercase text-emerald-300 shadow-sm border border-emerald-500/30">
+                          <MapPin className="w-2.5 h-2.5 text-emerald-400" />
+                          <span>{getGalleryLocationLabel(gallery)}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Desktop: bottom information */}
+                    <div className="hidden md:flex absolute bottom-0 inset-x-0 p-6 z-10 items-end justify-between">
+                      <div>
+                        <h3 className="font-serif text-2xl md:text-3xl font-medium text-white tracking-wide group-hover:translate-x-1 transition-transform duration-300">
                           {cleanTitle}
                         </h3>
-                        <span className="inline-flex min-h-[28px] items-center justify-center border border-white/90 bg-black/20 px-4 py-1 font-sans text-[8px] font-medium uppercase tracking-[0.2em] text-white backdrop-blur-[2px] transition-colors duration-200 group-hover:bg-white group-hover:text-slate-950 group-active:bg-white group-active:text-slate-950 whitespace-nowrap">
-                          Discover
-                        </span>
+                        <p className="text-slate-300 text-xs tracking-wider uppercase mt-1 font-sans">
+                          View Gallery
+                        </p>
                       </div>
 
-                      <p className="whitespace-pre-line text-left font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
-                        {mobileCopy.right}
-                      </p>
+                      <div className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white group-hover:bg-white group-hover:text-slate-900 transition-all duration-300">
+                        <ArrowUpRight className="w-5 h-5" />
+                      </div>
                     </div>
-                  </div>
-
-                  {/* Desktop: gentle gradient shadow on lower half */}
-                  <div className="hidden md:block absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent pointer-events-none" />
-
-                  {/* Desktop: top badges */}
-                  <div className="hidden md:flex absolute top-4 left-4 right-4 z-10 items-center justify-between pointer-events-none">
-                    <span className="inline-block px-3 py-1 rounded-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md text-[10px] font-bold tracking-widest uppercase text-slate-900 dark:text-white shadow-sm border border-black/5 dark:border-white/10">
-                      {displayCategory}
-                    </span>
-                    {getGalleryLocationLabel(gallery) && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-md text-[10px] font-medium tracking-wider uppercase text-emerald-300 shadow-sm border border-emerald-500/30">
-                        <MapPin className="w-2.5 h-2.5 text-emerald-400" />
-                        <span>{getGalleryLocationLabel(gallery)}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Desktop: bottom information */}
-                  <div className="hidden md:flex absolute bottom-0 inset-x-0 p-6 z-10 items-end justify-between">
-                    <div>
-                      <h3 className="font-serif text-2xl md:text-3xl font-medium text-white tracking-wide group-hover:translate-x-1 transition-transform duration-300">
-                        {cleanTitle}
-                      </h3>
-                      <p className="text-slate-300 text-xs tracking-wider uppercase mt-1 font-sans">
-                        View Gallery
-                      </p>
-                    </div>
-
-                    <div className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white group-hover:bg-white group-hover:text-slate-900 transition-all duration-300">
-                      <ArrowUpRight className="w-5 h-5" />
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </>
         )}
       </section>
 
