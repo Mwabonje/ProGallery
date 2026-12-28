@@ -825,7 +825,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
                     />
 
                     {/* Lower-anchored 3-column editorial lockup with flanking micro-copy & outlined Discover button */}
-                    <div className="absolute inset-0 z-10 flex items-end justify-center px-3 pb-4 min-[390px]:px-4 min-[390px]:pb-5">
+                    <div className="absolute inset-0 z-10 flex items-end justify-center px-3 pb-10 min-[390px]:px-4 min-[390px]:pb-12">
                       <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 min-[390px]:gap-2.5">
                         <p className="whitespace-pre-line text-right font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
                           {cat.mobileCopy.left}
@@ -877,7 +877,7 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
                     />
 
                     {/* Mobile: lower-anchored 3-column editorial lockup with flanking micro-copy & outlined Discover button */}
-                    <div className="md:hidden absolute inset-0 z-10 flex items-end justify-center px-3 pb-4 min-[390px]:px-4 min-[390px]:pb-5">
+                    <div className="md:hidden absolute inset-0 z-10 flex items-end justify-center px-3 pb-10 min-[390px]:px-4 min-[390px]:pb-12">
                       <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 min-[390px]:gap-2.5">
                         <p className="whitespace-pre-line text-right font-sans text-[7px] min-[390px]:text-[7.5px] font-medium uppercase leading-[1.35] tracking-[0.05em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
                           {mobileCopy.left}
