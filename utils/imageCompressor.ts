@@ -93,7 +93,7 @@ export async function compressImageUnderTargetSize(
             canvas.toBlob(b => res(b), 'image/jpeg', quality);
           });
 
-          if (!blob) break;
+          if (!blob || blob.size === 0) break;
 
           bestBlob = blob;
 
@@ -113,7 +113,7 @@ export async function compressImageUnderTargetSize(
           }
         }
 
-        if (!bestBlob) {
+        if (!bestBlob || bestBlob.size >= file.size) {
           return resolve({
             file,
             originalSize: file.size,

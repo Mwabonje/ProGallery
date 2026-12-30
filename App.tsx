@@ -26,6 +26,13 @@ const App: React.FC = () => {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const lastSyncedUserIdRef = React.useRef<string | null>(null);
+  const runOnceProjectSync = (uid?: string) => {
+    if (!uid || lastSyncedUserIdRef.current === uid) return;
+    lastSyncedUserIdRef.current = uid;
+    syncPublishedProjectsIfNeeded(uid);
+  };
+
   useEffect(() => {
     // Check for hash parameters for auth (e.g. access_token, error, type=signup)
     const hash = window.location.hash;
@@ -38,7 +45,7 @@ const App: React.FC = () => {
         setSession(session);
         setLoading(false);
         if (session?.user?.id) {
-          syncPublishedProjectsIfNeeded(session.user.id);
+          runOnceProjectSync(session.user.id);
           supabase
             .from('galleries')
             .update({ link_enabled: true })
@@ -82,7 +89,7 @@ const App: React.FC = () => {
       setSession(session);
       setLoading(false);
       if (session?.user?.id) {
-        syncPublishedProjectsIfNeeded(session.user.id);
+        runOnceProjectSync(session.user.id);
         supabase
           .from('galleries')
           .update({ link_enabled: true })

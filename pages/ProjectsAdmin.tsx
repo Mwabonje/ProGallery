@@ -112,6 +112,18 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Refs keep latest state during async uploads & sequential auto-saves
+  const storeRecordIdRef = useRef('');
+  const projectsRef = useRef<ProjectRecord[]>([]);
+  const editingProjectRef = useRef<ProjectRecord | null>(null);
+
+  useEffect(() => {
+    storeRecordIdRef.current = storeRecordId;
+  }, [storeRecordId]);
+  useEffect(() => {
+    projectsRef.current = projects;
+  }, [projects]);
+
   // List filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all');
@@ -124,6 +136,10 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
   const [activeTab, setActiveTab] = useState<'details' | 'photos' | 'layouts' | 'seo'>('details');
   const [slugTouched, setSlugTouched] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  useEffect(() => {
+    editingProjectRef.current = editingProject;
+  }, [editingProject]);
 
   // Photo upload & import state
   const photoFileInputRef = useRef<HTMLInputElement>(null);
@@ -154,6 +170,8 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
       try {
         const res = await fetchProjectsStore(userId);
         if (!active) return;
+        storeRecordIdRef.current = res.id;
+        projectsRef.current = res.projects;
         setStoreRecordId(res.id);
         setProjects(res.projects);
         if (res.projects.some((p) => p.status === 'published')) {
@@ -214,7 +232,9 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
   const persistList = async (nextList: ProjectRecord[], successMsg?: string) => {
     setSaving(true);
     try {
-      const saved = await saveProjectsStore(userId, storeRecordId, nextList);
+      const saved = await saveProjectsStore(userId, storeRecordIdRef.current, nextList);
+      storeRecordIdRef.current = saved.id;
+      projectsRef.current = saved.projects;
       setStoreRecordId(saved.id);
       setProjects(saved.projects);
       if (successMsg) toast.success(successMsg);
@@ -226,6 +246,33 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const persistProjectChanges = async (
+    nextProject: ProjectRecord,
+    successMsg?: string
+  ): Promise<boolean> => {
+    if (!nextProject.title.trim()) {
+      setHasUnsavedChanges(true);
+      return false;
+    }
+    const normalized = buildNormalizedProject(nextProject);
+    const currentList = projectsRef.current;
+    const exists = currentList.some((p) => p.id === normalized.id);
+    const nextList = exists
+      ? currentList.map((p) => (p.id === normalized.id ? normalized : p))
+      : [normalized, ...currentList];
+
+    const ok = await persistList(nextList, successMsg);
+    if (ok) {
+      editingProjectRef.current = normalized;
+      setEditingProject(normalized);
+      setIsNewProject(false);
+      setHasUnsavedChanges(false);
+    } else {
+      setHasUnsavedChanges(true);
+    }
+    return ok;
   };
 
   const openCreateProject = () => {
@@ -289,7 +336,7 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
     // Ensure unique slug across projects
     let uniqueSlug = baseSlug;
     let suffix = 2;
-    while (projects.some((p) => p.id !== proj.id && p.slug === uniqueSlug)) {
+    while (projectsRef.current.some((p) => p.id !== proj.id && p.slug === uniqueSlug)) {
       uniqueSlug = `${baseSlug}-${suffix++}`;
     }
 
@@ -411,9 +458,14 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
   };
 
   // --- Photo Upload & Management (reuses existing R2 endpoint + compressor) ---
+  const isImageFile = (file: File) =>
+    file.type.startsWith('image/') ||
+    /\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(file.name);
+
   const handleUploadPhotoFiles = async (fileList: FileList | File[]) => {
-    if (!editingProject) return;
-    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    const activeProject = editingProjectRef.current;
+    if (!activeProject) return;
+    const files = Array.from(fileList).filter(isImageFile);
     if (files.length === 0) {
       toast.error('Please select valid image files (JPEG, PNG, WebP).');
       return;
@@ -421,7 +473,7 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
 
     setUploadingCount(files.length);
     const uploadedPhotos: ProjectPhoto[] = [];
-    let failedCount = 0;
+    const errorMessages: string[] = [];
     let totalOriginal = 0;
     let totalCompressed = 0;
 
@@ -432,7 +484,7 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
           `Compressing & uploading ${i + 1} of ${files.length}: ${file.name} (${formatFileSize(file.size)})`
         );
         try {
-          const result = await uploadProjectImage(editingProject.id, file);
+          const result = await uploadProjectImage(activeProject.id, file);
           totalOriginal += result.originalSize;
           totalCompressed += result.compressedSize;
           uploadedPhotos.push({
@@ -444,28 +496,28 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
             order: 0,
             source: 'upload',
           });
-        } catch (err) {
+        } catch (err: any) {
           console.error('Upload error for', file.name, err);
-          failedCount++;
+          errorMessages.push(err?.message || `Failed to upload ${file.name}`);
         }
       }
 
       if (uploadedPhotos.length > 0) {
-        setEditingProject((prev) => {
-          if (!prev) return prev;
-          const startOrder = prev.photos.length;
-          const merged = [
-            ...prev.photos,
-            ...uploadedPhotos.map((p, idx) => ({ ...p, order: startOrder + idx })),
-          ];
-          const cover = prev.coverImage || merged[0]?.url || '';
-          return {
-            ...prev,
-            coverImage: cover,
-            photos: merged.map((p) => ({ ...p, isCover: p.url === cover })),
-          };
-        });
-        setHasUnsavedChanges(true);
+        const latest = editingProjectRef.current || activeProject;
+        const startOrder = latest.photos.length;
+        const merged = [
+          ...latest.photos,
+          ...uploadedPhotos.map((p, idx) => ({ ...p, order: startOrder + idx })),
+        ];
+        const cover = latest.coverImage || merged[0]?.url || '';
+        const nextProject: ProjectRecord = {
+          ...latest,
+          coverImage: cover,
+          photos: merged.map((p) => ({ ...p, isCover: Boolean(cover) && p.url === cover })),
+        };
+        editingProjectRef.current = nextProject;
+        setEditingProject(nextProject);
+
         const savedPct =
           totalOriginal > totalCompressed && totalOriginal > 0
             ? Math.round(((totalOriginal - totalCompressed) / totalOriginal) * 100)
@@ -474,12 +526,25 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
           savedPct > 0
             ? ` · Compressed ${formatFileSize(totalOriginal)} → ${formatFileSize(totalCompressed)} (saved ${savedPct}%)`
             : ` · ${formatFileSize(totalCompressed)}`;
-        toast.success(
-          `Uploaded ${uploadedPhotos.length} photo${uploadedPhotos.length === 1 ? '' : 's'}${sizeNote}. Remember to save.`
-        );
+
+        const savedOk = await persistProjectChanges(nextProject);
+        if (savedOk) {
+          toast.success(
+            `Uploaded & saved ${uploadedPhotos.length} photo${uploadedPhotos.length === 1 ? '' : 's'}${sizeNote}.`
+          );
+        } else if (!nextProject.title.trim()) {
+          toast.info(
+            `Uploaded ${uploadedPhotos.length} photo${uploadedPhotos.length === 1 ? '' : 's'}${sizeNote}. Enter a project title and click Save.`
+          );
+        }
       }
-      if (failedCount > 0) {
-        toast.error(`${failedCount} file${failedCount === 1 ? '' : 's'} failed to upload.`);
+      if (errorMessages.length > 0) {
+        const count = errorMessages.length;
+        toast.error(
+          count === 1
+            ? errorMessages[0]
+            : `${count} files failed to upload. First error: ${errorMessages[0]}`
+        );
       }
     } finally {
       setUploadingCount(0);
@@ -488,33 +553,40 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
     }
   };
 
-  const handleAddPhotoByUrl = () => {
+  const handleAddPhotoByUrl = async () => {
+    const activeProject = editingProjectRef.current;
+    if (!activeProject) return;
     const trimmed = manualPhotoUrl.trim();
     if (!trimmed) return;
     if (!/^https?:\/\//i.test(trimmed)) {
       toast.error('Please enter a valid http:// or https:// image URL.');
       return;
     }
-    setEditingProject((prev) => {
-      if (!prev) return prev;
-      const newPhoto: ProjectPhoto = {
-        id: makeId('img'),
-        url: rewriteUrlToR2(trimmed),
-        alt: prev.title || 'Project photograph',
-        caption: '',
-        order: prev.photos.length,
-        source: 'url',
-      };
-      const cover = prev.coverImage || newPhoto.url;
-      return {
-        ...prev,
-        coverImage: cover,
-        photos: [...prev.photos, newPhoto].map((p) => ({ ...p, isCover: p.url === cover })),
-      };
-    });
+    const newPhoto: ProjectPhoto = {
+      id: makeId('img'),
+      url: rewriteUrlToR2(trimmed),
+      alt: activeProject.title || 'Project photograph',
+      caption: '',
+      order: activeProject.photos.length,
+      source: 'url',
+    };
+    const cover = activeProject.coverImage || newPhoto.url;
+    const nextProject: ProjectRecord = {
+      ...activeProject,
+      coverImage: cover,
+      photos: [...activeProject.photos, newPhoto].map((p) => ({
+        ...p,
+        isCover: Boolean(cover) && p.url === cover,
+      })),
+    };
+    editingProjectRef.current = nextProject;
+    setEditingProject(nextProject);
     setManualPhotoUrl('');
-    setHasUnsavedChanges(true);
-    toast.success('Image added from URL.');
+
+    const savedOk = await persistProjectChanges(nextProject, 'Image added & saved.');
+    if (!savedOk && !nextProject.title.trim()) {
+      toast.success('Image added from URL. Enter a project title and click Save.');
+    }
   };
 
   const openGalleryPicker = async () => {
@@ -533,47 +605,60 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
     }
   };
 
-  const handleConfirmGalleryImport = () => {
-    if (!editingProject || selectedPickerUrls.size === 0) return;
+  const handleConfirmGalleryImport = async () => {
+    const activeProject = editingProjectRef.current;
+    if (!activeProject || selectedPickerUrls.size === 0) return;
     const chosen = galleryPickerItems.filter((item) => selectedPickerUrls.has(item.url));
-    setEditingProject((prev) => {
-      if (!prev) return prev;
-      const existingUrls = new Set(prev.photos.map((p) => p.url));
-      const newOnes = chosen
-        .filter((c) => !existingUrls.has(c.url))
-        .map((c, idx) => ({
-          id: makeId('img'),
-          url: c.url,
-          alt: `${c.galleryName} photograph`,
-          caption: '',
-          order: prev.photos.length + idx,
-          source: 'gallery' as const,
-        }));
-      if (newOnes.length === 0) return prev;
-      const merged = [...prev.photos, ...newOnes];
-      const cover = prev.coverImage || merged[0]?.url || '';
-      return {
-        ...prev,
-        coverImage: cover,
-        photos: merged.map((p) => ({ ...p, isCover: p.url === cover })),
-      };
-    });
-    setHasUnsavedChanges(true);
+    const existingUrls = new Set(activeProject.photos.map((p) => p.url));
+    const newOnes = chosen
+      .filter((c) => !existingUrls.has(c.url))
+      .map((c, idx) => ({
+        id: makeId('img'),
+        url: c.url,
+        alt: `${c.galleryName} photograph`,
+        caption: '',
+        order: activeProject.photos.length + idx,
+        source: 'gallery' as const,
+      }));
     setIsGalleryPickerOpen(false);
-    toast.success(`Added ${chosen.length} photo${chosen.length === 1 ? '' : 's'} from your galleries.`);
+    if (newOnes.length === 0) {
+      toast.info('Selected photos are already in this project.');
+      return;
+    }
+    const merged = [...activeProject.photos, ...newOnes];
+    const cover = activeProject.coverImage || merged[0]?.url || '';
+    const nextProject: ProjectRecord = {
+      ...activeProject,
+      coverImage: cover,
+      photos: merged.map((p) => ({ ...p, isCover: Boolean(cover) && p.url === cover })),
+    };
+    editingProjectRef.current = nextProject;
+    setEditingProject(nextProject);
+
+    const savedOk = await persistProjectChanges(
+      nextProject,
+      `Added & saved ${newOnes.length} photo${newOnes.length === 1 ? '' : 's'} from your galleries.`
+    );
+    if (!savedOk && !nextProject.title.trim()) {
+      toast.success(`Added ${newOnes.length} photo${newOnes.length === 1 ? '' : 's'}. Enter a title and click Save.`);
+    }
   };
 
-  const handleSetCoverPhoto = (url: string) => {
-    setEditingProject((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        coverImage: url,
-        photos: prev.photos.map((p) => ({ ...p, isCover: p.url === url })),
-      };
-    });
-    setHasUnsavedChanges(true);
-    toast.success('Cover image updated.');
+  const handleSetCoverPhoto = async (url: string) => {
+    const activeProject = editingProjectRef.current;
+    if (!activeProject) return;
+    const nextProject: ProjectRecord = {
+      ...activeProject,
+      coverImage: url,
+      photos: activeProject.photos.map((p) => ({ ...p, isCover: p.url === url })),
+    };
+    editingProjectRef.current = nextProject;
+    setEditingProject(nextProject);
+
+    const savedOk = await persistProjectChanges(nextProject, 'Cover image saved.');
+    if (!savedOk && !nextProject.title.trim()) {
+      toast.success('Cover image selected. Enter a title and click Save.');
+    }
   };
 
   const handleUpdatePhotoField = (photoId: string, patch: Partial<ProjectPhoto>) => {
@@ -588,34 +673,36 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
   };
 
   const removePhotosAndPurgeR2 = async (targets: ProjectPhoto[]) => {
-    if (!editingProject || targets.length === 0) return;
+    const activeProject = editingProjectRef.current;
+    if (!activeProject || targets.length === 0) return;
     setDeletingPhotos(true);
     try {
       const targetIds = new Set(targets.map((t) => t.id));
       const targetUrls = new Set(targets.map((t) => t.url));
 
-      const remaining = editingProject.photos
+      const remaining = activeProject.photos
         .filter((p) => !targetIds.has(p.id))
         .sort((a, b) => a.order - b.order)
         .map((p, idx) => ({ ...p, order: idx }));
 
       const nextCover =
-        editingProject.coverImage && targetUrls.has(editingProject.coverImage)
+        activeProject.coverImage && targetUrls.has(activeProject.coverImage)
           ? remaining[0]?.url || ''
-          : editingProject.coverImage;
+          : activeProject.coverImage;
 
-      const nextBlocks = editingProject.editorialBlocks.map((b) => ({
+      const nextBlocks = activeProject.editorialBlocks.map((b) => ({
         ...b,
         photoIds: b.photoIds.filter((id) => !targetIds.has(id)),
       }));
 
       const nextProject: ProjectRecord = {
-        ...editingProject,
+        ...activeProject,
         coverImage: nextCover,
         photos: remaining.map((p) => ({ ...p, isCover: Boolean(nextCover) && p.url === nextCover })),
         editorialBlocks: nextBlocks,
       };
 
+      editingProjectRef.current = nextProject;
       setEditingProject(nextProject);
       setSelectedPhotoIds((prev) => {
         const next = new Set(prev);
@@ -630,20 +717,9 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
       );
 
       // Persist immediately when project already exists so deleted image URLs never stay live
-      const existsInStore = projects.some((p) => p.id === nextProject.id);
+      const existsInStore = projectsRef.current.some((p) => p.id === nextProject.id);
       if (existsInStore && nextProject.title.trim()) {
-        const normalized = buildNormalizedProject(nextProject);
-        const nextList = projects.map((p) => (p.id === normalized.id ? normalized : p));
-        await saveProjectsStore(userId, storeRecordId, nextList)
-          .then((saved) => {
-            setStoreRecordId(saved.id);
-            setProjects(saved.projects);
-            setEditingProject(normalized);
-            setHasUnsavedChanges(false);
-          })
-          .catch(() => {
-            setHasUnsavedChanges(true);
-          });
+        await persistProjectChanges(nextProject);
       } else {
         setHasUnsavedChanges(true);
       }
@@ -1566,6 +1642,12 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                   <div className="aspect-[4/5] rounded-xl overflow-hidden border border-[#E8E2D2] bg-slate-900">
                     <img
                       src={getOptimizedImageUrl(rewriteUrlToR2(editingProject.coverImage), 800, undefined, 82)}
+                      onError={(e) => {
+                        const direct = rewriteUrlToR2(editingProject.coverImage);
+                        if (direct && e.currentTarget.src !== direct) {
+                          e.currentTarget.src = direct;
+                        }
+                      }}
                       alt={editingProject.title || 'Cover preview'}
                       className="w-full h-full object-cover"
                     />
@@ -1647,7 +1729,7 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
               <input
                 ref={photoFileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif"
                 multiple
                 className="hidden"
                 onChange={(e) => e.target.files && handleUploadPhotoFiles(e.target.files)}
@@ -1801,6 +1883,12 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                         <div className="relative aspect-[4/5] bg-slate-900 overflow-hidden group">
                           <img
                             src={getOptimizedImageUrl(rewriteUrlToR2(photo.url), 640, undefined, 80)}
+                            onError={(e) => {
+                              const direct = rewriteUrlToR2(photo.url);
+                              if (direct && e.currentTarget.src !== direct) {
+                                e.currentTarget.src = direct;
+                              }
+                            }}
                             alt={photo.alt || 'Project photograph'}
                             className="w-full h-full object-cover"
                           />

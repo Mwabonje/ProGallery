@@ -19,6 +19,17 @@ const sortByUpdatedDesc = (items: ProjectRecord[]) =>
     (a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
   );
 
+const parsePayloadUpdatedAt = (rawTitle?: string | null): number => {
+  if (!rawTitle) return 0;
+  try {
+    const parsed = JSON.parse(rawTitle);
+    const ts = parsed?.updatedAt ? new Date(parsed.updatedAt).getTime() : 0;
+    return Number.isFinite(ts) ? ts : 0;
+  } catch {
+    return 0;
+  }
+};
+
 const parseProjectsPayload = (rawTitle?: string | null): ProjectRecord[] => {
   if (!rawTitle) return [];
   try {
@@ -31,60 +42,103 @@ const parseProjectsPayload = (rawTitle?: string | null): ProjectRecord[] => {
   }
 };
 
+const inferImageMimeType = (file: File): string => {
+  if (file.type && file.type.startsWith('image/')) return file.type;
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'gif') return 'image/gif';
+  if (ext === 'avif') return 'image/avif';
+  if (ext === 'heic') return 'image/heic';
+  if (ext === 'heif') return 'image/heif';
+  return 'image/jpeg';
+};
+
+// Serialize public snapshot writes per tab to prevent concurrent duplicate row inserts
+let publicSnapshotChain: Promise<void> = Promise.resolve();
+const inflightBackgroundSync = new Map<string, Promise<void>>();
+
 /**
- * Publishes ONLY `status === 'published'` projects into a separate `link_enabled = true`
+ * Publishes ONLY `status === 'published'` projects into a single `link_enabled = true`
  * row so unpublished drafts and archived projects remain strictly private via RLS.
+ * Also cleans up any duplicate `__PROJECTS_PUBLIC__` rows if they exist.
  */
 export async function syncPublicProjectsSnapshot(
   userId: string,
   allProjects: ProjectRecord[]
 ): Promise<void> {
-  const publishedOnly = sortByUpdatedDesc(
-    allProjects.filter((p) => p.status === 'published')
-  );
-  const publicPayload = JSON.stringify({
-    version: 1,
-    updatedAt: new Date().toISOString(),
-    projects: publishedOnly,
-  });
+  const run = async () => {
+    const publishedOnly = sortByUpdatedDesc(
+      allProjects.filter((p) => p.status === 'published')
+    );
+    const publicPayload = JSON.stringify({
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      projects: publishedOnly,
+    });
 
-  const { data: existing, error: lookupError } = await supabase
-    .from('galleries')
-    .select('id')
-    .eq('photographer_id', userId)
-    .eq('category', PROJECTS_PUBLIC_CATEGORY)
-    .eq('client_name', PROJECTS_PUBLIC_NAME)
-    .order('created_at', { ascending: false })
-    .limit(1);
-
-  if (lookupError) throw lookupError;
-
-  if (existing && existing.length > 0) {
-    const { error } = await supabase
+    const { data: existingRows, error: lookupError } = await supabase
       .from('galleries')
-      .update({
-        title: publicPayload,
-        link_enabled: true,
-      })
-      .eq('id', existing[0].id)
-      .eq('photographer_id', userId);
+      .select('id, title, created_at')
+      .eq('photographer_id', userId)
+      .eq('category', PROJECTS_PUBLIC_CATEGORY)
+      .eq('client_name', PROJECTS_PUBLIC_NAME)
+      .order('created_at', { ascending: false });
+
+    if (lookupError) throw lookupError;
+
+    const existing = [...(existingRows || [])].sort((a, b) => {
+      const diff = parsePayloadUpdatedAt(b.title) - parsePayloadUpdatedAt(a.title);
+      if (diff !== 0) return diff;
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    });
+
+    if (existing.length > 0) {
+      const primaryId = existing[0].id;
+      const { error } = await supabase
+        .from('galleries')
+        .update({
+          title: publicPayload,
+          link_enabled: true,
+        })
+        .eq('id', primaryId)
+        .eq('photographer_id', userId);
+      if (error) throw error;
+
+      // Remove any duplicate snapshot rows left by earlier concurrent syncs
+      const duplicateIds = existing.slice(1).map((r) => r.id);
+      if (duplicateIds.length > 0) {
+        const { error: cleanupError } = await supabase
+          .from('galleries')
+          .delete()
+          .in('id', duplicateIds)
+          .eq('photographer_id', userId);
+        if (cleanupError) {
+          console.warn('Could not clean up duplicate public project snapshots:', cleanupError);
+        }
+      }
+      return;
+    }
+
+    // Only create the public snapshot row once at least one project is published
+    if (publishedOnly.length === 0) return;
+
+    const { error } = await supabase.from('galleries').insert({
+      photographer_id: userId,
+      client_name: PROJECTS_PUBLIC_NAME,
+      category: PROJECTS_PUBLIC_CATEGORY,
+      title: publicPayload,
+      link_enabled: true,
+      selection_enabled: false,
+      selection_status: 'completed',
+    });
     if (error) throw error;
-    return;
-  }
+  };
 
-  // Only create the public snapshot row once at least one project is published
-  if (publishedOnly.length === 0) return;
-
-  const { error } = await supabase.from('galleries').insert({
-    photographer_id: userId,
-    client_name: PROJECTS_PUBLIC_NAME,
-    category: PROJECTS_PUBLIC_CATEGORY,
-    title: publicPayload,
-    link_enabled: true,
-    selection_enabled: false,
-    selection_status: 'completed',
-  });
-  if (error) throw error;
+  const next = publicSnapshotChain.then(run, run);
+  publicSnapshotChain = next.catch(() => {});
+  return next;
 }
 
 /**
@@ -92,13 +146,24 @@ export async function syncPublicProjectsSnapshot(
  * snapshot row if it is missing or out of date (runs silently for the signed-in owner).
  */
 export async function syncPublishedProjectsIfNeeded(userId: string): Promise<void> {
-  try {
-    const store = await fetchProjectsStore(userId);
-    if (store.projects.length === 0) return;
-    await syncPublicProjectsSnapshot(userId, store.projects);
-  } catch (err) {
-    console.warn('Background project publish sync skipped:', err);
-  }
+  if (!userId) return;
+  const existing = inflightBackgroundSync.get(userId);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const store = await fetchProjectsStore(userId);
+      if (store.projects.length === 0) return;
+      await syncPublicProjectsSnapshot(userId, store.projects);
+    } catch (err) {
+      console.warn('Background project publish sync skipped:', err);
+    } finally {
+      inflightBackgroundSync.delete(userId);
+    }
+  })();
+
+  inflightBackgroundSync.set(userId, task);
+  return task;
 }
 
 /**
@@ -122,9 +187,16 @@ export async function fetchPublishedProjects(photographerId?: string): Promise<P
   const { data, error } = await query;
   if (error || !data || data.length === 0) return [];
 
+  // Prefer the snapshot with the newest JSON updatedAt so stale duplicates never win
+  const orderedRows = [...data].sort((a, b) => {
+    const diff = parsePayloadUpdatedAt(b.title) - parsePayloadUpdatedAt(a.title);
+    if (diff !== 0) return diff;
+    return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+  });
+
   const merged: ProjectRecord[] = [];
   const seenIds = new Set<string>();
-  for (const row of data) {
+  for (const row of orderedRows) {
     for (const proj of parseProjectsPayload(row.title)) {
       if (proj.status === 'published' && !seenIds.has(proj.id)) {
         seenIds.add(proj.id);
@@ -249,8 +321,33 @@ export async function uploadProjectImage(
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<UploadedProjectMedia> {
-  const compression = await compressImageUnderTargetSize(file, 300 * 1024);
+  let compression: {
+    file: File;
+    originalSize: number;
+    compressedSize: number;
+    wasCompressed: boolean;
+  };
+
+  try {
+    compression = await compressImageUnderTargetSize(file, 300 * 1024);
+  } catch (err: any) {
+    // Allow direct upload for small browser-undecodable files (e.g. HEIC/AVIF); ask user to convert larger ones
+    if (file.size <= 5 * 1024 * 1024) {
+      compression = {
+        file,
+        originalSize: file.size,
+        compressedSize: file.size,
+        wasCompressed: false,
+      };
+    } else {
+      throw new Error(
+        `Could not process "${file.name}". Please convert it to JPEG, PNG, or WebP and try again.`
+      );
+    }
+  }
+
   const fileToUpload = compression.file;
+  const contentType = inferImageMimeType(fileToUpload);
 
   const safeProjectFolder = projectId.replace(/[^a-zA-Z0-9_-]/g, '_');
   const sanitizedName = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${fileToUpload.name.replace(/[^a-zA-Z0-9.\_-]/g, '_')}`;
@@ -260,17 +357,20 @@ export async function uploadProjectImage(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       fileName: sanitizedName,
-      fileType: fileToUpload.type || 'image/jpeg',
+      fileType: contentType,
       folderPath: `projects/${safeProjectFolder}`,
     }),
   });
 
   if (!presignRes.ok) {
     const errText = await presignRes.text();
-    throw new Error(`Failed to initialize upload: ${errText}`);
+    throw new Error(`Failed to initialize upload (HTTP ${presignRes.status}): ${errText.slice(0, 140)}`);
   }
 
   const { presignedUrl, publicUrl, filePath } = await presignRes.json();
+  if (!presignedUrl || !publicUrl) {
+    throw new Error('Upload service returned an incomplete response.');
+  }
 
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -287,7 +387,8 @@ export async function uploadProjectImage(
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve();
       } else {
-        reject(new Error(`Storage upload failed (HTTP ${xhr.status})`));
+        const detail = (xhr.responseText || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        reject(new Error(`Storage upload failed (HTTP ${xhr.status})${detail ? `: ${detail}` : ''}`));
       }
     });
 
@@ -295,7 +396,7 @@ export async function uploadProjectImage(
     xhr.addEventListener('abort', () => reject(new Error('Upload was cancelled')));
 
     xhr.open('PUT', presignedUrl);
-    xhr.setRequestHeader('Content-Type', fileToUpload.type || 'image/jpeg');
+    xhr.setRequestHeader('Content-Type', contentType);
     xhr.send(fileToUpload);
   });
 
