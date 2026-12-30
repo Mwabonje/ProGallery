@@ -9,7 +9,8 @@ import type { ProjectRecord, ProjectPhoto } from '../types/projects';
 import { resolveDescriptionSection } from '../types/projects';
 import { stripHtmlToPlainText } from '../utils/editorialHtml';
 import { getOptimizedImageUrl, rewriteUrlToR2 } from '../utils/formatters';
-import { formatBrandTitle, resolveAbsoluteUrl } from '../utils/seo';
+import { formatBrandTitle } from '../utils/seo';
+import { buildProjectOgImageUrl } from '../utils/projectSeo';
 import { scrollToTopInstant } from '../utils/scroll';
 
 export const ProjectDetail: React.FC = () => {
@@ -174,7 +175,7 @@ export const ProjectDetail: React.FC = () => {
     project.coverImage || sortedPhotos.find((p) => p.isCover)?.url || sortedPhotos[0]?.url || '';
   const rawShareImage = project.seo?.ogImage?.trim() || coverUrl;
   const shareImageUrl = rawShareImage
-    ? resolveAbsoluteUrl(rewriteUrlToR2(rawShareImage))
+    ? buildProjectOgImageUrl(rewriteUrlToR2(rawShareImage))
     : undefined;
   const seoTitle = formatBrandTitle(
     project.seo?.metaTitle || project.title,
@@ -207,6 +208,9 @@ export const ProjectDetail: React.FC = () => {
         publishDate={project.publishedAt || project.updatedAt || undefined}
         image={shareImageUrl}
         imageAlt={project.title}
+        imageWidth={1200}
+        imageHeight={630}
+        imageType="image/jpeg"
         noindex={Boolean(project.seo?.noIndex)}
       />
 

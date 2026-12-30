@@ -13,6 +13,7 @@ export interface ProjectSocialPreviewResult {
   imageAlt: string;
   imageWidth?: string;
   imageHeight?: string;
+  imageType?: string;
   type: "article" | "website";
   noindex: boolean;
 }
@@ -83,6 +84,35 @@ const parseProjectsArray = (rawTitle?: string | null): StoredProjectLike[] => {
   }
 };
 
+/**
+ * Produces a crawler-friendly 1200x630 JPEG (<300 KB) OpenGraph URL for a project cover,
+ * matching the pattern used by gallerySeo.ts so WhatsApp, Facebook, X, LinkedIn, and Slack
+ * always accept and display the actual project cover photograph instead of falling back.
+ */
+export const buildProjectOgImageUrl = (
+  rawUrl?: string | null,
+  fallback: string = DEFAULT_OG_IMAGE
+): string => {
+  const trimmed = typeof rawUrl === "string" ? rawUrl.trim() : "";
+  if (!trimmed) return fallback;
+
+  const absolute = resolveAbsoluteUrl(trimmed, fallback);
+  if (!absolute || absolute === fallback) return fallback;
+  if (absolute.includes("wsrv.nl")) return absolute;
+
+  if (absolute.includes("images.unsplash.com")) {
+    const base = absolute.split("?")[0];
+    return `${base}?w=1200&h=630&fit=crop&crop=faces,entropy&fm=jpg&q=82`;
+  }
+
+  const cleanSource = absolute.split("?")[0];
+  if (!/^https?:\/\//i.test(cleanSource)) return fallback;
+
+  return `https://wsrv.nl/?url=${encodeURIComponent(
+    cleanSource
+  )}&w=1200&h=630&fit=cover&a=attention&output=jpg&q=82&maxage=31d`;
+};
+
 const resolveProjectCoverUrl = (project: StoredProjectLike): string => {
   const photos = Array.isArray(project.photos)
     ? [...project.photos].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -94,7 +124,7 @@ const resolveProjectCoverUrl = (project: StoredProjectLike): string => {
     photos.find((p) => p.url)?.url?.trim() ||
     "";
   if (!raw) return DEFAULT_OG_IMAGE;
-  return resolveAbsoluteUrl(raw, DEFAULT_OG_IMAGE);
+  return buildProjectOgImageUrl(raw, DEFAULT_OG_IMAGE);
 };
 
 /**
@@ -161,6 +191,9 @@ export async function fetchProjectSocialPreview(opts: {
         canonicalUrl: `${CANONICAL_ORIGIN}/projects`,
         image: leadImage,
         imageAlt: "Mwabonje Photography — Editorial Projects",
+        imageWidth: "1200",
+        imageHeight: "630",
+        imageType: "image/jpeg",
         type: "website",
         noindex: false,
       };
@@ -194,6 +227,9 @@ export async function fetchProjectSocialPreview(opts: {
       canonicalUrl,
       image,
       imageAlt: match.title?.trim() || title,
+      imageWidth: "1200",
+      imageHeight: "630",
+      imageType: "image/jpeg",
       type: "article",
       noindex: Boolean(match.seo?.noIndex),
     };

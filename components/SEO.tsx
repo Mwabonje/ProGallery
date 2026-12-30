@@ -27,6 +27,8 @@ const SINGLETON_META_PROPERTIES = new Set([
   'og:title',
   'og:description',
   'og:image',
+  'og:image:secure_url',
+  'og:image:type',
   'og:image:width',
   'og:image:height',
   'og:image:alt',
@@ -110,6 +112,7 @@ interface SEOProps {
   imageAlt?: string;
   imageWidth?: string | number;
   imageHeight?: string | number;
+  imageType?: string;
   url: string;
   type?: 'website' | 'article' | 'profile';
   keywords?: string;
@@ -126,6 +129,7 @@ export const SEO: React.FC<SEOProps> = ({
   imageAlt,
   imageWidth,
   imageHeight,
+  imageType,
   url,
   type = 'website',
   keywords,
@@ -197,6 +201,12 @@ export const SEO: React.FC<SEOProps> = ({
       {!noindex && <meta property="og:description" content={description} data-rh="true" />}
       {!noindex && resolvedImage && (
         <meta property="og:image" content={resolvedImage} data-rh="true" />
+      )}
+      {!noindex && resolvedImage && resolvedImage.startsWith('https://') && (
+        <meta property="og:image:secure_url" content={resolvedImage} data-rh="true" />
+      )}
+      {!noindex && resolvedImage && imageType && (
+        <meta property="og:image:type" content={imageType} data-rh="true" />
       )}
       {!noindex && imageWidth && (
         <meta property="og:image:width" content={String(imageWidth)} data-rh="true" />

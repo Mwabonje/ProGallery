@@ -25,7 +25,10 @@ const escapeAttr = (val: string): string =>
  * Strips all existing SEO head tags that are dynamically managed per route
  * so exactly one canonical, title, description, OG, Twitter, or robots set exists.
  */
-const stripManagedSeoTags = (targetHtml: string): string => {
+const stripManagedSeoTags = (
+  targetHtml: string,
+  stripStaticJsonLd: boolean = false
+): string => {
   let out = targetHtml;
   out = out.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, "");
   out = out.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>/gi, "");
@@ -34,9 +37,15 @@ const stripManagedSeoTags = (targetHtml: string): string => {
     ""
   );
   out = out.replace(
-    /<meta\b[^>]*\bproperty=["'](?:og:title|og:description|og:type|og:url|og:image|og:image:width|og:image:height|og:image:alt|article:published_time|article:author)["'][^>]*>/gi,
+    /<meta\b[^>]*\bproperty=["'](?:og:site_name|og:title|og:description|og:type|og:url|og:image|og:image:secure_url|og:image:type|og:image:width|og:image:height|og:image:alt|article:published_time|article:author)["'][^>]*>/gi,
     ""
   );
+  if (stripStaticJsonLd) {
+    out = out.replace(
+      /<script\b[^>]*\btype=["']application\/ld\+json["'][^>]*\bdata-seo-static=["']true["'][^>]*>[\s\S]*?<\/script>/gi,
+      ""
+    );
+  }
   return out;
 };
 
@@ -49,13 +58,15 @@ interface HeadMetaOptions {
   imageAlt?: string;
   imageWidth?: string;
   imageHeight?: string;
+  imageType?: string;
   type?: string;
   noindex?: boolean;
   allowSocialPreview?: boolean;
+  replaceStaticJsonLd?: boolean;
 }
 
 const injectManagedSeoTags = (targetHtml: string, opts: HeadMetaOptions): string => {
-  const cleaned = stripManagedSeoTags(targetHtml);
+  const cleaned = stripManagedSeoTags(targetHtml, Boolean(opts.replaceStaticJsonLd));
   const lines: string[] = [
     `  <title data-rh="true" data-seo-static="true">${escapeHtml(opts.title)}</title>`,
     `  <meta name="description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
@@ -81,14 +92,24 @@ const injectManagedSeoTags = (targetHtml: string, opts: HeadMetaOptions): string
     }
 
     lines.push(
+      `  <meta property="og:site_name" content="Mwabonje Photography" data-rh="true" data-seo-static="true" />`,
       `  <meta property="og:type" content="${escapeAttr(type)}" data-rh="true" data-seo-static="true" />`,
       `  <meta property="og:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
       `  <meta property="og:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
       `  <meta property="og:description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
-      `  <meta property="og:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`,
-      `  <meta property="og:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`
+      `  <meta property="og:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`
     );
 
+    if (image.startsWith("https://")) {
+      lines.push(
+        `  <meta property="og:image:secure_url" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`
+      );
+    }
+    if (opts.imageType) {
+      lines.push(
+        `  <meta property="og:image:type" content="${escapeAttr(opts.imageType)}" data-rh="true" data-seo-static="true" />`
+      );
+    }
     if (opts.imageWidth) {
       lines.push(
         `  <meta property="og:image:width" content="${escapeAttr(opts.imageWidth)}" data-rh="true" data-seo-static="true" />`
@@ -101,6 +122,7 @@ const injectManagedSeoTags = (targetHtml: string, opts: HeadMetaOptions): string
     }
 
     lines.push(
+      `  <meta property="og:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`,
       `  <meta name="twitter:card" content="summary_large_image" data-rh="true" data-seo-static="true" />`,
       `  <meta name="twitter:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
       `  <meta name="twitter:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
@@ -108,6 +130,21 @@ const injectManagedSeoTags = (targetHtml: string, opts: HeadMetaOptions): string
       `  <meta name="twitter:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`,
       `  <meta name="twitter:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`
     );
+
+    if (opts.replaceStaticJsonLd && !opts.noindex) {
+      const jsonLd = JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": type === "article" ? "Article" : "CollectionPage",
+        name: opts.title,
+        headline: opts.title,
+        description: opts.description,
+        url: canonical,
+        image: [image],
+      }).replace(/</g, "\\u003c");
+      lines.push(
+        `  <script type="application/ld+json" data-seo-static="true">${jsonLd}</script>`
+      );
+    }
   }
 
   const block = `${lines.join("\n")}\n</head>`;
@@ -313,8 +350,12 @@ export default async (request: Request, context: Context) => {
           canonicalUrl: preview.canonicalUrl,
           image: preview.image,
           imageAlt: preview.imageAlt,
+          imageWidth: preview.imageWidth,
+          imageHeight: preview.imageHeight,
+          imageType: preview.imageType,
           type: preview.type,
           noindex: preview.noindex,
+          replaceStaticJsonLd: true,
         });
       } else if (isProjectDetailRoute) {
         responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
@@ -323,6 +364,7 @@ export default async (request: Request, context: Context) => {
           title: "Project Not Found | Mwabonje Photography",
           description: "This project is unavailable or has not been published.",
           noindex: true,
+          replaceStaticJsonLd: true,
         });
       }
     } else if (isAboutRoute) {

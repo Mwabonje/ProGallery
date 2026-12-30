@@ -869,7 +869,10 @@ async function startServer() {
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&apos;");
 
-  const stripManagedSeoTags = (targetHtml: string): string => {
+  const stripManagedSeoTags = (
+    targetHtml: string,
+    stripStaticJsonLd: boolean = false
+  ): string => {
     let out = targetHtml;
     out = out.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, "");
     out = out.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>/gi, "");
@@ -878,9 +881,15 @@ async function startServer() {
       ""
     );
     out = out.replace(
-      /<meta\b[^>]*\bproperty=["'](?:og:title|og:description|og:type|og:url|og:image|og:image:width|og:image:height|og:image:alt|article:published_time|article:author)["'][^>]*>/gi,
+      /<meta\b[^>]*\bproperty=["'](?:og:site_name|og:title|og:description|og:type|og:url|og:image|og:image:secure_url|og:image:type|og:image:width|og:image:height|og:image:alt|article:published_time|article:author)["'][^>]*>/gi,
       ""
     );
+    if (stripStaticJsonLd) {
+      out = out.replace(
+        /<script\b[^>]*\btype=["']application\/ld\+json["'][^>]*\bdata-seo-static=["']true["'][^>]*>[\s\S]*?<\/script>/gi,
+        ""
+      );
+    }
     return out;
   };
 
@@ -895,12 +904,14 @@ async function startServer() {
       imageAlt?: string;
       imageWidth?: string;
       imageHeight?: string;
+      imageType?: string;
       type?: string;
       noindex?: boolean;
       allowSocialPreview?: boolean;
+      replaceStaticJsonLd?: boolean;
     }
   ) => {
-    const cleaned = stripManagedSeoTags(targetHtml);
+    const cleaned = stripManagedSeoTags(targetHtml, Boolean(opts.replaceStaticJsonLd));
     const lines: string[] = [
       `  <title data-rh="true" data-seo-static="true">${escapeHtml(opts.title)}</title>`,
       `  <meta name="description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
@@ -926,13 +937,23 @@ async function startServer() {
       }
 
       lines.push(
+        `  <meta property="og:site_name" content="Mwabonje Photography" data-rh="true" data-seo-static="true" />`,
         `  <meta property="og:type" content="${escapeAttr(type)}" data-rh="true" data-seo-static="true" />`,
         `  <meta property="og:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
         `  <meta property="og:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
         `  <meta property="og:description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
-        `  <meta property="og:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`,
-        `  <meta property="og:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`
+        `  <meta property="og:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`
       );
+      if (image.startsWith("https://")) {
+        lines.push(
+          `  <meta property="og:image:secure_url" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`
+        );
+      }
+      if (opts.imageType) {
+        lines.push(
+          `  <meta property="og:image:type" content="${escapeAttr(opts.imageType)}" data-rh="true" data-seo-static="true" />`
+        );
+      }
       if (opts.imageWidth) {
         lines.push(
           `  <meta property="og:image:width" content="${escapeAttr(opts.imageWidth)}" data-rh="true" data-seo-static="true" />`
@@ -944,6 +965,7 @@ async function startServer() {
         );
       }
       lines.push(
+        `  <meta property="og:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`,
         `  <meta name="twitter:card" content="summary_large_image" data-rh="true" data-seo-static="true" />`,
         `  <meta name="twitter:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
         `  <meta name="twitter:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
@@ -951,6 +973,21 @@ async function startServer() {
         `  <meta name="twitter:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`,
         `  <meta name="twitter:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`
       );
+
+      if (opts.replaceStaticJsonLd && !opts.noindex) {
+        const jsonLd = JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": type === "article" ? "Article" : "CollectionPage",
+          name: opts.title,
+          headline: opts.title,
+          description: opts.description,
+          url: canonical,
+          image: [image],
+        }).replace(/</g, "\\u003c");
+        lines.push(
+          `  <script type="application/ld+json" data-seo-static="true">${jsonLd}</script>`
+        );
+      }
     }
 
     const block = `${lines.join("\n")}\n</head>`;
@@ -1290,8 +1327,12 @@ async function startServer() {
           canonicalUrl: preview.canonicalUrl,
           image: preview.image,
           imageAlt: preview.imageAlt,
+          imageWidth: preview.imageWidth,
+          imageHeight: preview.imageHeight,
+          imageType: preview.imageType,
           type: preview.type,
           noindex: preview.noindex,
+          replaceStaticJsonLd: true,
         });
       }
       res.setHeader(
@@ -1326,8 +1367,12 @@ async function startServer() {
           canonicalUrl: preview.canonicalUrl,
           image: preview.image,
           imageAlt: preview.imageAlt,
+          imageWidth: preview.imageWidth,
+          imageHeight: preview.imageHeight,
+          imageType: preview.imageType,
           type: preview.type,
           noindex: preview.noindex,
+          replaceStaticJsonLd: true,
         });
         res.setHeader(
           "Cache-Control",
@@ -1340,6 +1385,7 @@ async function startServer() {
           title: "Project Not Found | Mwabonje Photography",
           description: "This project is unavailable or has not been published.",
           noindex: true,
+          replaceStaticJsonLd: true,
         });
       }
       res.send(html);
