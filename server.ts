@@ -17,6 +17,7 @@ import {
 } from "./utils/seo";
 import { injectBlogSsrIntoHtml } from "./utils/blogSsr";
 import { fetchGallerySocialPreview } from "./utils/gallerySeo";
+import { fetchProjectSocialPreview } from "./utils/projectSeo";
 
 async function startServer() {
   const app = express();
@@ -1268,6 +1269,85 @@ async function startServer() {
     }
   });
 
+  // Dynamic OG / social share tags for /projects and /projects/:slug
+  app.get("/projects", async (req, res, next) => {
+    try {
+      const publicSupabaseUrl =
+        process.env.VITE_SUPABASE_URL || "https://bdaqtpyzqutelkdgcoex.supabase.co";
+      const publicSupabaseKey =
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
+      let html = await getBaseHtml(req);
+      const preview = await fetchProjectSocialPreview({
+        supabaseUrl: publicSupabaseUrl,
+        supabaseKey: publicSupabaseKey,
+      });
+      if (preview) {
+        html = injectManagedSeoTags(html, {
+          title: preview.title,
+          description: preview.description,
+          canonicalUrl: preview.canonicalUrl,
+          image: preview.image,
+          imageAlt: preview.imageAlt,
+          type: preview.type,
+          noindex: preview.noindex,
+        });
+      }
+      res.setHeader(
+        "Cache-Control",
+        "public, max-age=60, s-maxage=300, stale-while-revalidate=60"
+      );
+      res.send(html);
+    } catch (err) {
+      console.error("Projects index OG injection error:", err);
+      next();
+    }
+  });
+
+  app.get("/projects/:slug", async (req, res, next) => {
+    try {
+      const { slug } = req.params;
+      const publicSupabaseUrl =
+        process.env.VITE_SUPABASE_URL || "https://bdaqtpyzqutelkdgcoex.supabase.co";
+      const publicSupabaseKey =
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        "sb_publishable_aQY9i_vVRwG-CEWB2Nz4lQ_GwtLYqib";
+      let html = await getBaseHtml(req);
+      const preview = await fetchProjectSocialPreview({
+        supabaseUrl: publicSupabaseUrl,
+        supabaseKey: publicSupabaseKey,
+        slug,
+      });
+      if (preview) {
+        html = injectManagedSeoTags(html, {
+          title: preview.title,
+          description: preview.description,
+          canonicalUrl: preview.canonicalUrl,
+          image: preview.image,
+          imageAlt: preview.imageAlt,
+          type: preview.type,
+          noindex: preview.noindex,
+        });
+        res.setHeader(
+          "Cache-Control",
+          "public, max-age=60, s-maxage=300, stale-while-revalidate=60"
+        );
+      } else {
+        res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+        res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
+        html = injectManagedSeoTags(html, {
+          title: "Project Not Found | Mwabonje Photography",
+          description: "This project is unavailable or has not been published.",
+          noindex: true,
+        });
+      }
+      res.send(html);
+    } catch (err) {
+      console.error("Project detail OG injection error:", err);
+      next();
+    }
+  });
+
   // Dynamic OG tags for portfolio vanity URLs (/:galleryId, /:galleryId/:subGallerySlug)
   // and slug-based client galleries served via Express
   app.use(async (req, res, next) => {
@@ -1288,6 +1368,7 @@ async function startServer() {
       reqPath.startsWith("/contexts/") ||
       reqPath.startsWith("/data/") ||
       reqPath.startsWith("/blog") ||
+      reqPath.startsWith("/projects") ||
       reqPath.startsWith("/about") ||
       reqPath.startsWith("/faq") ||
       reqPath.startsWith("/dashboard") ||

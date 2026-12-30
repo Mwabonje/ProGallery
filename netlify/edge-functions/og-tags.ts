@@ -9,6 +9,7 @@ import {
 } from "../../utils/seo.ts";
 import { injectBlogSsrIntoHtml } from "../../utils/blogSsr.ts";
 import { fetchGallerySocialPreview } from "../../utils/gallerySeo.ts";
+import { fetchProjectSocialPreview } from "../../utils/projectSeo.ts";
 
 const escapeHtml = (val: string): string =>
   val.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -156,6 +157,8 @@ export default async (request: Request, context: Context) => {
   const cleanPath = path === "/" ? "/" : path.replace(/\/+$/, "");
   const isBlogPostRoute = cleanPath.startsWith("/blog/") && cleanPath !== "/blog";
   const isBlogIndex = cleanPath === "/blog";
+  const isProjectDetailRoute = cleanPath.startsWith("/projects/") && cleanPath !== "/projects";
+  const isProjectsIndex = cleanPath === "/projects";
   const isAboutRoute = cleanPath === "/about";
   const isFaqRoute = cleanPath === "/faq";
   const isHomeRoute = cleanPath === "/" || cleanPath === "";
@@ -279,6 +282,45 @@ export default async (request: Request, context: Context) => {
         html = injectManagedSeoTags(html, {
           title: "Post Not Found | Mwabonje",
           description: "Post not found",
+          noindex: true,
+        });
+      }
+    } else if (isProjectDetailRoute || isProjectsIndex) {
+      const slug = isProjectDetailRoute
+        ? decodeURIComponent(cleanPath.split("/").pop() || "")
+        : null;
+      const preview = await fetchProjectSocialPreview({
+        supabaseUrl,
+        supabaseKey,
+        slug,
+      });
+
+      if (preview) {
+        if (preview.noindex) {
+          responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+          responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
+        } else {
+          responseHeaders.delete("X-Robots-Tag");
+          responseHeaders.set(
+            "Cache-Control",
+            "public, max-age=60, s-maxage=300, stale-while-revalidate=60"
+          );
+        }
+        html = injectManagedSeoTags(html, {
+          title: preview.title,
+          description: preview.description,
+          canonicalUrl: preview.canonicalUrl,
+          image: preview.image,
+          imageAlt: preview.imageAlt,
+          type: preview.type,
+          noindex: preview.noindex,
+        });
+      } else if (isProjectDetailRoute) {
+        responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+        responseHeaders.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
+        html = injectManagedSeoTags(html, {
+          title: "Project Not Found | Mwabonje Photography",
+          description: "This project is unavailable or has not been published.",
           noindex: true,
         });
       }
