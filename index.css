@@ -346,3 +346,199 @@ html.dark .blog-article-prose tbody tr:nth-child(even) {
     animation: none;
   }
 }
+
+/* Luxury editorial prose styling for Project Storytelling rich text */
+.project-editorial-prose {
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  color: #3c352f;
+  font-weight: 300;
+  line-height: 1.82;
+  font-size: 0.98rem;
+}
+
+@media (min-width: 640px) {
+  .project-editorial-prose {
+    font-size: 1.03rem;
+  }
+}
+
+html.dark .project-editorial-prose {
+  color: #d8d3cb;
+}
+
+.project-editorial-prose[data-spacing="compact"] > * + * {
+  margin-top: 0.75rem;
+}
+
+.project-editorial-prose[data-spacing="relaxed"] > * + * {
+  margin-top: 1.35rem;
+}
+
+.project-editorial-prose[data-spacing="airy"] > * + * {
+  margin-top: 2rem;
+}
+
+.project-editorial-prose h2,
+.project-editorial-prose h3,
+.project-editorial-prose h4 {
+  font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  color: #1e1b18;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.22;
+  text-wrap: balance;
+}
+
+html.dark .project-editorial-prose h2,
+html.dark .project-editorial-prose h3,
+html.dark .project-editorial-prose h4 {
+  color: #faf8f5;
+}
+
+.project-editorial-prose h2 {
+  font-size: clamp(1.65rem, 2.5vw, 2.15rem);
+  margin-top: 2.2rem;
+  margin-bottom: 0.65rem;
+}
+
+.project-editorial-prose h3 {
+  font-size: clamp(1.35rem, 2vw, 1.65rem);
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.project-editorial-prose h4 {
+  font-size: 1.2rem;
+  margin-top: 1.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.project-editorial-prose > :first-child {
+  margin-top: 0;
+}
+
+.project-editorial-prose strong,
+.project-editorial-prose b {
+  font-weight: 600;
+  color: #1e1b18;
+}
+
+html.dark .project-editorial-prose strong,
+html.dark .project-editorial-prose b {
+  color: #ffffff;
+}
+
+.project-editorial-prose em,
+.project-editorial-prose i {
+  font-style: italic;
+}
+
+.project-editorial-prose a {
+  color: #1e1b18;
+  text-decoration: underline;
+  text-decoration-color: rgba(30, 27, 24, 0.35);
+  text-underline-offset: 4px;
+  transition: text-decoration-color 200ms ease, color 200ms ease;
+}
+
+.project-editorial-prose a:hover {
+  text-decoration-color: #1e1b18;
+}
+
+html.dark .project-editorial-prose a {
+  color: #f4f0e8;
+  text-decoration-color: rgba(244, 240, 232, 0.4);
+}
+
+html.dark .project-editorial-prose a:hover {
+  text-decoration-color: #f4f0e8;
+}
+
+.project-editorial-prose ul,
+.project-editorial-prose ol {
+  padding-left: 1.4rem;
+  text-align: left;
+}
+
+.project-editorial-prose ul {
+  list-style-type: disc;
+}
+
+.project-editorial-prose ol {
+  list-style-type: decimal;
+}
+
+.project-editorial-prose li + li {
+  margin-top: 0.45rem;
+}
+
+.project-editorial-prose blockquote {
+  font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.45;
+  color: #1e1b18;
+  padding: 1.5rem 1rem;
+  margin: 2rem auto;
+  border-top: 1px solid rgba(30, 27, 24, 0.14);
+  border-bottom: 1px solid rgba(30, 27, 24, 0.14);
+  border-left: none;
+  max-width: 42rem;
+}
+
+html.dark .project-editorial-prose blockquote {
+  color: #faf8f5;
+  border-top-color: rgba(250, 248, 245, 0.16);
+  border-bottom-color: rgba(250, 248, 245, 0.16);
+}
+
+.project-editorial-prose hr {
+  border: 0;
+  border-top: 1px solid rgba(30, 27, 24, 0.12);
+  margin: 2.25rem auto;
+  width: 4rem;
+}
+
+html.dark .project-editorial-prose hr {
+  border-top-color: rgba(250, 248, 245, 0.18);
+}
+
+/* TipTap editor inside Projects admin */
+.project-rte-editor .ProseMirror {
+  outline: none;
+  min-height: 180px;
+}
+
+.project-rte-editor .ProseMirror p.is-editor-empty:first-child::before {
+  color: #a69c95;
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Restrained editorial entrance animation */
+@keyframes editorialFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.editorial-reveal {
+  animation: editorialFadeUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-reveal {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+

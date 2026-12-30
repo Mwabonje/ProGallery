@@ -134,9 +134,11 @@ async function startServer() {
       const allPaths = new Set<string>();
       for (const p of rawPaths) {
         if (!p || typeof p !== "string") continue;
-        allPaths.add(p);
-        const dir = p.substring(0, p.lastIndexOf("/"));
-        const name = p.split("/").pop();
+        const cleanKey = p.replace(/^\/+/, "");
+        if (!cleanKey || cleanKey.includes("..")) continue;
+        allPaths.add(cleanKey);
+        const dir = cleanKey.substring(0, cleanKey.lastIndexOf("/"));
+        const name = cleanKey.split("/").pop();
         if (dir && name) {
           allPaths.add(`${dir}/watermark_${name}`);
           allPaths.add(`${dir}/watermark_${name}.jpg`);
@@ -421,12 +423,12 @@ async function startServer() {
 
     try {
       const { folderPath } = req.body;
-      if (!folderPath || folderPath === "uploads" || folderPath === "uploads/" || folderPath === "galleries" || folderPath === "galleries/") {
+      const cleanPrefix = typeof folderPath === "string" ? folderPath.replace(/^\/+/, "") : "";
+      const prefixWithSlash = cleanPrefix.endsWith("/") ? cleanPrefix : cleanPrefix + "/";
+      const forbiddenRoots = new Set(["/", "uploads/", "galleries/", "projects/", "blog/"]);
+      if (!cleanPrefix || cleanPrefix.includes("..") || forbiddenRoots.has(prefixWithSlash)) {
         return res.status(400).json({ error: "Cannot delete the root folder" });
       }
-
-      const cleanPrefix = folderPath.replace(/^\/+/, "");
-      const prefixWithSlash = cleanPrefix.endsWith("/") ? cleanPrefix : cleanPrefix + "/";
       let deletedCount = 0;
       let isTruncated = true;
       let continuationToken: string | undefined = undefined;

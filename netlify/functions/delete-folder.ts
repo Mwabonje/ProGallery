@@ -27,29 +27,38 @@ export const handler: Handler = async (event) => {
 
     const body = JSON.parse(event.body || "{}");
     const { folderPath } = body;
-    if (!folderPath) return { statusCode: 400, body: JSON.stringify({ error: "folderPath required" }) };
+    const cleanPrefix = typeof folderPath === "string" ? folderPath.replace(/^\/+/, "") : "";
+    const prefixWithSlash = cleanPrefix.endsWith("/") ? cleanPrefix : cleanPrefix + "/";
+    const forbiddenRoots = new Set(["/", "uploads/", "galleries/", "projects/", "blog/"]);
+    if (!cleanPrefix || cleanPrefix.includes("..") || forbiddenRoots.has(prefixWithSlash)) {
+      return { statusCode: 400, body: JSON.stringify({ error: "Invalid or protected folderPath" }) };
+    }
 
     // List all objects in the folder
+    let deletedCount = 0;
     let isTruncated = true;
     let continuationToken: string | undefined = undefined;
 
     while (isTruncated) {
-      const listParams = { Bucket: R2_BUCKET_NAME!, Prefix: folderPath, ContinuationToken: continuationToken };
+      const listParams = { Bucket: R2_BUCKET_NAME!, Prefix: prefixWithSlash, ContinuationToken: continuationToken };
       const listRes = await s3.send(new ListObjectsV2Command(listParams));
 
       if (listRes.Contents && listRes.Contents.length > 0) {
-        const objectsToDelete = listRes.Contents.map(obj => ({ Key: obj.Key }));
-        await s3.send(new DeleteObjectsCommand({
-          Bucket: R2_BUCKET_NAME!,
-          Delete: { Objects: objectsToDelete }
-        }));
+        const objectsToDelete = listRes.Contents.map(obj => ({ Key: obj.Key })).filter(o => Boolean(o.Key));
+        if (objectsToDelete.length > 0) {
+          await s3.send(new DeleteObjectsCommand({
+            Bucket: R2_BUCKET_NAME!,
+            Delete: { Objects: objectsToDelete, Quiet: true }
+          }));
+          deletedCount += objectsToDelete.length;
+        }
       }
 
       isTruncated = listRes.IsTruncated ?? false;
       continuationToken = listRes.NextContinuationToken;
     }
 
-    return { statusCode: 200, body: JSON.stringify({ success: true }) };
+    return { statusCode: 200, body: JSON.stringify({ success: true, deletedCount }) };
   } catch (error) {
     console.error("Delete folder error:", error);
     return { statusCode: 500, body: JSON.stringify({ error: "Failed to delete folder" }) };

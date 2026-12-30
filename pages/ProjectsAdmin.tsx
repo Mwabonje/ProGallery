@@ -31,6 +31,11 @@ import {
   Sparkles,
   AlertTriangle,
   ExternalLink,
+  AlignCenter,
+  AlignRight,
+  Columns2,
+  Maximize2,
+  BookOpen,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -38,13 +43,16 @@ import {
   saveProjectsStore,
   uploadProjectImage,
   deleteProjectStorageFiles,
+  deleteProjectFolder,
   loadExistingGalleryPhotos,
   syncPublishedProjectsIfNeeded,
   type GalleryPhotoOption,
 } from '../services/projectsService';
 import {
   createEmptyProject,
+  resolveDescriptionSection,
   PROJECT_CATEGORIES,
+  PROJECT_BLOCK_META,
   DEFAULT_CREDIT_ROLES,
   type ProjectRecord,
   type ProjectPhoto,
@@ -52,12 +60,23 @@ import {
   type ProjectEditorialBlock,
   type ProjectLayoutBlockType,
   type ProjectStatus,
+  type ProjectDescriptionSection,
+  type ProjectTextAlign,
+  type ProjectContentWidth,
+  type ProjectParagraphSpacing,
+  type ProjectBlockWidth,
 } from '../types/projects';
 import { EDITORIAL_LAYOUT_CONFIGS, type EditorialGridLayout } from '../utils/editorialGrid';
+import {
+  hasEditorialContent,
+  normalizeEditorialHtml,
+  stripHtmlToPlainText,
+} from '../utils/editorialHtml';
 import { generateSlug } from '../utils/slug';
 import { getOptimizedImageUrl, rewriteUrlToR2, formatDate } from '../utils/formatters';
 import { formatFileSize } from '../utils/imageCompressor';
 import { ProjectPreviewModal } from '../components/ProjectPreviewModal';
+import { ProjectRichTextEditor } from '../components/ProjectRichTextEditor';
 
 interface ProjectsAdminProps {
   userId: string;
@@ -118,6 +137,8 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
   const [loadingGalleryPicker, setLoadingGalleryPicker] = useState(false);
   const [galleryPickerSearch, setGalleryPickerSearch] = useState('');
   const [selectedPickerUrls, setSelectedPickerUrls] = useState<Set<string>>(new Set());
+  const [selectedPhotoIds, setSelectedPhotoIds] = useState<Set<string>>(new Set());
+  const [deletingPhotos, setDeletingPhotos] = useState(false);
 
   // Preview & confirm modals
   const [previewProject, setPreviewProject] = useState<ProjectRecord | null>(null);
@@ -217,7 +238,12 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
   };
 
   const openEditProject = (proj: ProjectRecord, tab: 'details' | 'photos' | 'layouts' | 'seo' = 'details') => {
-    setEditingProject(structuredClone(proj));
+    const cloned = structuredClone(proj);
+    cloned.descriptionSection = resolveDescriptionSection(cloned);
+    if (cloned.descriptionSection.content) {
+      cloned.descriptionSection.content = normalizeEditorialHtml(cloned.descriptionSection.content);
+    }
+    setEditingProject(cloned);
     setIsNewProject(false);
     setSlugTouched(Boolean(proj.slug));
     setActiveTab(tab);
@@ -226,6 +252,20 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
 
   const updateEditing = (patch: Partial<ProjectRecord>) => {
     setEditingProject((prev) => (prev ? { ...prev, ...patch } : prev));
+    setHasUnsavedChanges(true);
+  };
+
+  const updateDescriptionSection = (patch: Partial<ProjectDescriptionSection>) => {
+    setEditingProject((prev) => {
+      if (!prev) return prev;
+      const current = resolveDescriptionSection(prev);
+      const next = { ...current, ...patch };
+      return {
+        ...prev,
+        descriptionSection: next,
+        description: stripHtmlToPlainText(next.content),
+      };
+    });
     setHasUnsavedChanges(true);
   };
 
@@ -267,10 +307,18 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
       .sort((a, b) => a.order - b.order)
       .map((b, idx) => ({ ...b, order: idx }));
 
+    const resolvedDesc = resolveDescriptionSection(proj);
+    const cleanedDescContent = hasEditorialContent(resolvedDesc.content) ? resolvedDesc.content : '';
+
     return {
       ...proj,
       title: proj.title.trim() || 'Untitled Project',
       slug: uniqueSlug,
+      descriptionSection: {
+        ...resolvedDesc,
+        content: cleanedDescContent,
+      },
+      description: stripHtmlToPlainText(cleanedDescContent),
       coverImage: coverUrl,
       photos: orderedPhotos.map((p) => ({
         ...p,
@@ -335,18 +383,24 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
     if (!projectToDelete) return;
     setDeleting(true);
     try {
-      const storagePaths = projectToDelete.photos
-        .map((p) => p.filePath)
-        .filter((fp): fp is string => Boolean(fp && fp.startsWith('projects/')));
+      const target = projectToDelete;
+      const storagePaths = target.photos.map((p) => p.filePath);
+      const storageUrls = target.photos.map((p) => p.url);
 
-      const nextList = projects.filter((p) => p.id !== projectToDelete.id);
-      const ok = await persistList(nextList, `"${projectToDelete.title}" deleted.`);
+      const nextList = projects.filter((p) => p.id !== target.id);
+      const ok = await persistList(nextList, `"${target.title}" deleted.`);
       if (ok) {
-        if (storagePaths.length > 0) {
-          await deleteProjectStorageFiles(storagePaths);
+        // Purge the entire project folder in Cloudflare R2 (handles orphans & replaced uploads)
+        const [folderRes, filesRes] = await Promise.all([
+          deleteProjectFolder(target.id),
+          deleteProjectStorageFiles(storagePaths, storageUrls),
+        ]);
+        if (!folderRes.ok && !filesRes.ok) {
+          toast.warning('Project deleted, but some files could not be removed from Cloudflare storage.');
         }
-        if (editingProject?.id === projectToDelete.id) {
+        if (editingProject?.id === target.id) {
           setEditingProject(null);
+          setSelectedPhotoIds(new Set());
           setHasUnsavedChanges(false);
         }
         setProjectToDelete(null);
@@ -368,15 +422,19 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
     setUploadingCount(files.length);
     const uploadedPhotos: ProjectPhoto[] = [];
     let failedCount = 0;
+    let totalOriginal = 0;
+    let totalCompressed = 0;
 
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         setUploadProgressText(
-          `Uploading ${i + 1} of ${files.length}: ${file.name} (${formatFileSize(file.size)})`
+          `Compressing & uploading ${i + 1} of ${files.length}: ${file.name} (${formatFileSize(file.size)})`
         );
         try {
           const result = await uploadProjectImage(editingProject.id, file);
+          totalOriginal += result.originalSize;
+          totalCompressed += result.compressedSize;
           uploadedPhotos.push({
             id: makeId('img'),
             url: result.url,
@@ -408,8 +466,16 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
           };
         });
         setHasUnsavedChanges(true);
+        const savedPct =
+          totalOriginal > totalCompressed && totalOriginal > 0
+            ? Math.round(((totalOriginal - totalCompressed) / totalOriginal) * 100)
+            : 0;
+        const sizeNote =
+          savedPct > 0
+            ? ` · Compressed ${formatFileSize(totalOriginal)} → ${formatFileSize(totalCompressed)} (saved ${savedPct}%)`
+            : ` · ${formatFileSize(totalCompressed)}`;
         toast.success(
-          `Uploaded ${uploadedPhotos.length} photograph${uploadedPhotos.length === 1 ? '' : 's'}. Remember to save.`
+          `Uploaded ${uploadedPhotos.length} photo${uploadedPhotos.length === 1 ? '' : 's'}${sizeNote}. Remember to save.`
         );
       }
       if (failedCount > 0) {
@@ -521,32 +587,97 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
     setHasUnsavedChanges(true);
   };
 
-  const handleDeletePhoto = async (photo: ProjectPhoto) => {
-    setEditingProject((prev) => {
-      if (!prev) return prev;
-      const remaining = prev.photos
-        .filter((p) => p.id !== photo.id)
+  const removePhotosAndPurgeR2 = async (targets: ProjectPhoto[]) => {
+    if (!editingProject || targets.length === 0) return;
+    setDeletingPhotos(true);
+    try {
+      const targetIds = new Set(targets.map((t) => t.id));
+      const targetUrls = new Set(targets.map((t) => t.url));
+
+      const remaining = editingProject.photos
+        .filter((p) => !targetIds.has(p.id))
         .sort((a, b) => a.order - b.order)
         .map((p, idx) => ({ ...p, order: idx }));
+
       const nextCover =
-        prev.coverImage === photo.url ? remaining[0]?.url || '' : prev.coverImage;
-      const nextBlocks = prev.editorialBlocks.map((b) => ({
+        editingProject.coverImage && targetUrls.has(editingProject.coverImage)
+          ? remaining[0]?.url || ''
+          : editingProject.coverImage;
+
+      const nextBlocks = editingProject.editorialBlocks.map((b) => ({
         ...b,
-        photoIds: b.photoIds.filter((id) => id !== photo.id),
+        photoIds: b.photoIds.filter((id) => !targetIds.has(id)),
       }));
-      return {
-        ...prev,
+
+      const nextProject: ProjectRecord = {
+        ...editingProject,
         coverImage: nextCover,
         photos: remaining.map((p) => ({ ...p, isCover: Boolean(nextCover) && p.url === nextCover })),
         editorialBlocks: nextBlocks,
       };
-    });
-    setHasUnsavedChanges(true);
 
-    if (photo.filePath && photo.filePath.startsWith('projects/')) {
-      await deleteProjectStorageFiles([photo.filePath]);
+      setEditingProject(nextProject);
+      setSelectedPhotoIds((prev) => {
+        const next = new Set(prev);
+        targetIds.forEach((id) => next.delete(id));
+        return next;
+      });
+
+      // Remove uploaded project objects from Cloudflare R2 (never touches imported gallery images)
+      const r2Result = await deleteProjectStorageFiles(
+        targets.map((p) => p.filePath),
+        targets.map((p) => p.url)
+      );
+
+      // Persist immediately when project already exists so deleted image URLs never stay live
+      const existsInStore = projects.some((p) => p.id === nextProject.id);
+      if (existsInStore && nextProject.title.trim()) {
+        const normalized = buildNormalizedProject(nextProject);
+        const nextList = projects.map((p) => (p.id === normalized.id ? normalized : p));
+        await saveProjectsStore(userId, storeRecordId, nextList)
+          .then((saved) => {
+            setStoreRecordId(saved.id);
+            setProjects(saved.projects);
+            setEditingProject(normalized);
+            setHasUnsavedChanges(false);
+          })
+          .catch(() => {
+            setHasUnsavedChanges(true);
+          });
+      } else {
+        setHasUnsavedChanges(true);
+      }
+
+      const countLabel = targets.length === 1 ? 'Photo' : `${targets.length} photos`;
+      if (!r2Result.ok) {
+        toast.warning(`${countLabel} removed, but Cloudflare cleanup could not finish.`);
+      } else if (r2Result.deletedCount > 0) {
+        toast.success(`${countLabel} removed from project and Cloudflare storage.`);
+      } else {
+        toast.success(`${countLabel} removed from project.`);
+      }
+    } finally {
+      setDeletingPhotos(false);
     }
-    toast.success('Photo removed from project.');
+  };
+
+  const handleDeletePhoto = async (photo: ProjectPhoto) => {
+    await removePhotosAndPurgeR2([photo]);
+  };
+
+  const handleDeleteSelectedPhotos = async () => {
+    if (!editingProject || selectedPhotoIds.size === 0) return;
+    const targets = editingProject.photos.filter((p) => selectedPhotoIds.has(p.id));
+    await removePhotosAndPurgeR2(targets);
+  };
+
+  const togglePhotoSelection = (photoId: string) => {
+    setSelectedPhotoIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(photoId)) next.delete(photoId);
+      else next.add(photoId);
+      return next;
+    });
   };
 
   const movePhoto = (photoId: string, direction: -1 | 1) => {
@@ -611,18 +742,199 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
   const addEditorialBlock = (type: ProjectLayoutBlockType) => {
     setEditingProject((prev) => {
       if (!prev) return prev;
+      const hasBody = type === 'text' || type === 'image-text';
       const nextBlock: ProjectEditorialBlock = {
         id: makeId('blk'),
         type,
         photoIds: [],
         caption: '',
-        heading: type === 'text' ? '' : undefined,
-        body: type === 'text' ? '' : undefined,
+        sectionTitle:
+          type === 'credits'
+            ? 'Credits'
+            : type === 'gallery'
+            ? 'Selected Plates'
+            : '',
+        heading: hasBody || type === 'description' ? '' : undefined,
+        body: hasBody ? '' : undefined,
+        enabled: true,
+        alignment: type === 'text' ? 'center' : 'left',
+        width: type === 'full-width' ? 'full' : type === 'text' || type === 'description' ? 'narrow' : 'wide',
+        mediaSide: type === 'image-text' && prev.editorialBlocks.filter((b) => b.type === 'image-text').length % 2 === 1 ? 'right' : 'left',
+        preserveAspect: type === 'full-width' || type === 'asymmetric' || type === 'image-text',
+        paragraphSpacing: 'relaxed',
         order: prev.editorialBlocks.length,
       };
       return { ...prev, editorialBlocks: [...prev.editorialBlocks, nextBlock] };
     });
     setHasUnsavedChanges(true);
+  };
+
+  const applyEditorialTemplate = (template: 'photo-only' | 'magazine' | 'monograph') => {
+    if (!editingProject) return;
+    const sorted = [...editingProject.photos].sort((a, b) => a.order - b.order);
+    const take = (start: number, count: number) => sorted.slice(start, start + count).map((p) => p.id);
+
+    if (template === 'photo-only') {
+      const blocks: ProjectEditorialBlock[] = [];
+      let cursor = 0;
+      const seq: ProjectLayoutBlockType[] = ['full-width', '2-col', 'asymmetric', '3-col'];
+      let i = 0;
+      while (cursor < sorted.length) {
+        const type = seq[i % seq.length];
+        const count = PROJECT_BLOCK_META[type].maxPhotos;
+        blocks.push({
+          id: makeId('blk'),
+          type,
+          photoIds: take(cursor, count),
+          caption: '',
+          enabled: true,
+          width: type === 'full-width' ? 'full' : 'wide',
+          preserveAspect: type === 'full-width' || type === 'asymmetric',
+          order: blocks.length,
+        });
+        cursor += Math.min(count, sorted.length - cursor);
+        i++;
+      }
+      if (editingProject.credits.some((c) => c.name.trim())) {
+        blocks.push({
+          id: makeId('blk'),
+          type: 'credits',
+          photoIds: [],
+          sectionTitle: 'Credits',
+          enabled: true,
+          order: blocks.length,
+        });
+      }
+      updateDescriptionSection({ enabled: false });
+      updateEditing({ editorialBlocks: blocks });
+      toast.success('Applied Photography-Only layout (description hidden).');
+      return;
+    }
+
+    if (template === 'magazine') {
+      const blocks: ProjectEditorialBlock[] = [];
+      if (sorted[0]) {
+        blocks.push({
+          id: makeId('blk'),
+          type: 'full-width',
+          photoIds: take(0, 1),
+          enabled: true,
+          width: 'full',
+          preserveAspect: true,
+          order: blocks.length,
+        });
+      }
+      blocks.push({
+        id: makeId('blk'),
+        type: 'description',
+        photoIds: [],
+        enabled: true,
+        alignment: 'left',
+        width: 'narrow',
+        order: blocks.length,
+      });
+      if (sorted.length > 1) {
+        blocks.push({
+          id: makeId('blk'),
+          type: '2-col',
+          photoIds: take(1, 2),
+          enabled: true,
+          width: 'wide',
+          preserveAspect: false,
+          order: blocks.length,
+        });
+      }
+      if (sorted.length > 3) {
+        blocks.push({
+          id: makeId('blk'),
+          type: 'image-text',
+          photoIds: take(3, 1),
+          sectionTitle: 'Behind the Scenes',
+          heading: 'On Location',
+          body: '',
+          enabled: true,
+          mediaSide: 'left',
+          alignment: 'left',
+          preserveAspect: true,
+          order: blocks.length,
+        });
+      }
+      if (sorted.length > 4) {
+        blocks.push({
+          id: makeId('blk'),
+          type: 'asymmetric',
+          photoIds: take(4, 2),
+          enabled: true,
+          width: 'wide',
+          preserveAspect: true,
+          order: blocks.length,
+        });
+      }
+      blocks.push({
+        id: makeId('blk'),
+        type: 'gallery',
+        photoIds: [],
+        sectionTitle: 'Selected Plates',
+        enabled: true,
+        order: blocks.length,
+      });
+      blocks.push({
+        id: makeId('blk'),
+        type: 'credits',
+        photoIds: [],
+        sectionTitle: 'Credits',
+        enabled: true,
+        order: blocks.length,
+      });
+      updateDescriptionSection({ enabled: true });
+      updateEditing({ editorialBlocks: blocks });
+      toast.success('Applied Magazine Story layout. Edit or toggle any section freely.');
+      return;
+    }
+
+    // Monograph template
+    const blocks: ProjectEditorialBlock[] = [
+      {
+        id: makeId('blk'),
+        type: 'description',
+        photoIds: [],
+        sectionTitle: 'Introduction',
+        enabled: true,
+        alignment: 'center',
+        width: 'narrow',
+        order: 0,
+      },
+    ];
+    let cursor = 0;
+    const seq: ProjectLayoutBlockType[] = ['asymmetric', 'full-width', 'mosaic', '2-col'];
+    let i = 0;
+    while (cursor < sorted.length && i < 6) {
+      const type = seq[i % seq.length];
+      const count = PROJECT_BLOCK_META[type].maxPhotos;
+      blocks.push({
+        id: makeId('blk'),
+        type,
+        photoIds: take(cursor, count),
+        enabled: true,
+        width: type === 'full-width' ? 'full' : 'wide',
+        mediaSide: i % 2 === 1 ? 'right' : 'left',
+        preserveAspect: type === 'full-width' || type === 'asymmetric',
+        order: blocks.length,
+      });
+      cursor += Math.min(count, sorted.length - cursor);
+      i++;
+    }
+    blocks.push({
+      id: makeId('blk'),
+      type: 'credits',
+      photoIds: [],
+      sectionTitle: 'Credits',
+      enabled: true,
+      order: blocks.length,
+    });
+    updateDescriptionSection({ enabled: true });
+    updateEditing({ editorialBlocks: blocks });
+    toast.success('Applied Editorial Monograph layout.');
   };
 
   const updateEditorialBlock = (blockId: string, patch: Partial<ProjectEditorialBlock>) => {
@@ -1023,18 +1335,142 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1.5">
-                    Project Description / Story
-                  </label>
-                  <textarea
-                    rows={6}
-                    value={editingProject.description}
-                    onChange={(e) => updateEditing({ description: e.target.value })}
-                    placeholder="Share the story behind this commission, the light, creative direction, and setting..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-sm text-[#1F1714] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
-                  />
-                </div>
+                {/* Optional Editorial Storytelling / Rich Text Description */}
+                {(() => {
+                  const descSection = resolveDescriptionSection(editingProject);
+                  const descIsEmpty = !hasEditorialContent(descSection.content);
+
+                  return (
+                    <div className="pt-5 border-t border-[#EFEAE0] space-y-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-bold text-[#1F1714]">
+                              Project Description <span className="font-normal text-[#7A6E68]">(Optional)</span>
+                            </h3>
+                            <span
+                              className={`text-[10.5px] font-semibold uppercase tracking-wider ${
+                                !descSection.enabled
+                                  ? 'text-[#8C8078]'
+                                  : descIsEmpty
+                                  ? 'text-amber-700'
+                                  : 'text-emerald-700'
+                              }`}
+                            >
+                              {!descSection.enabled
+                                ? '· Hidden'
+                                : descIsEmpty
+                                ? '· Empty (auto-hidden live)'
+                                : '· Shown'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#7A6E68] mt-0.5">
+                            Leave blank for a photography-only presentation — empty sections are hidden automatically with zero extra spacing.
+                          </p>
+                        </div>
+
+                        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#E8E2D2] bg-[#FAF7F2] text-xs font-semibold text-[#1F1714] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={descSection.enabled}
+                            onChange={(e) => updateDescriptionSection({ enabled: e.target.checked })}
+                            className="accent-[#B58B5C] w-3.5 h-3.5"
+                          />
+                          {descSection.enabled ? 'Section Enabled' : 'Section Disabled'}
+                        </label>
+                      </div>
+
+                      <div className={`space-y-3.5 transition-opacity ${descSection.enabled ? 'opacity-100' : 'opacity-55'}`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                          <div className="sm:col-span-5">
+                            <label className="block text-[10.5px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1">
+                              Section Heading (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={descSection.heading}
+                              onChange={(e) => updateDescriptionSection({ heading: e.target.value })}
+                              placeholder="e.g. The Story, Concept & Direction..."
+                              className="w-full px-3 py-2 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <label className="block text-[10.5px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1">
+                              Alignment
+                            </label>
+                            <div className="flex rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] p-0.5">
+                              {(['left', 'center', 'right'] as ProjectTextAlign[]).map((align) => (
+                                <button
+                                  key={align}
+                                  type="button"
+                                  onClick={() => updateDescriptionSection({ alignment: align })}
+                                  className={`flex-1 py-1.5 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                                    descSection.alignment === align
+                                      ? 'bg-[#221815] text-white'
+                                      : 'text-[#6D635D] hover:text-[#1F1714]'
+                                  }`}
+                                  title={`Align ${align}`}
+                                >
+                                  {align === 'left' ? (
+                                    <AlignLeft className="w-3.5 h-3.5" />
+                                  ) : align === 'center' ? (
+                                    <AlignCenter className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <AlignRight className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10.5px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1">
+                              Width
+                            </label>
+                            <select
+                              value={descSection.width}
+                              onChange={(e) =>
+                                updateDescriptionSection({ width: e.target.value as ProjectContentWidth })
+                              }
+                              className="w-full px-2.5 py-2 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            >
+                              <option value="narrow">Narrow</option>
+                              <option value="wide">Wide</option>
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10.5px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1">
+                              Spacing
+                            </label>
+                            <select
+                              value={descSection.paragraphSpacing}
+                              onChange={(e) =>
+                                updateDescriptionSection({
+                                  paragraphSpacing: e.target.value as ProjectParagraphSpacing,
+                                })
+                              }
+                              className="w-full px-2.5 py-2 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            >
+                              <option value="compact">Compact</option>
+                              <option value="relaxed">Relaxed</option>
+                              <option value="airy">Airy</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <ProjectRichTextEditor
+                          value={descSection.content}
+                          onChange={(html) => updateDescriptionSection({ content: html })}
+                          defaultAlign={descSection.alignment}
+                          paragraphSpacing={descSection.paragraphSpacing}
+                          placeholder="Share the introduction, inspiration, creative concept, artistic direction, or production notes..."
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Credits */}
@@ -1235,7 +1671,7 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                       Drag &amp; drop project photographs here
                     </p>
                     <p className="text-xs text-[#7A6E68] mt-1">
-                      Reuses your existing R2 upload pipeline with automatic compression.
+                      Automatically compressed (max ~300 KB, up to 1920px) to save Cloudflare storage. Deleting images or a project also removes them from Cloudflare.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -1291,26 +1727,60 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-[#6D635D]">
-                    Drag cards or use the arrows to arrange the gallery sequence ({sortedPhotos.length} photos).
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      autoPopulateEditorialLayouts();
-                      setActiveTab('layouts');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAF4E8] border border-[#EEDFCA] text-xs font-semibold text-[#8C6436] hover:bg-[#F3E7D2] transition-colors cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Auto-Build Layouts
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-xs font-medium text-[#6D635D]">
+                      Drag cards or use the arrows to arrange ({sortedPhotos.length} photos).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedPhotoIds.size === sortedPhotos.length) {
+                          setSelectedPhotoIds(new Set());
+                        } else {
+                          setSelectedPhotoIds(new Set(sortedPhotos.map((p) => p.id)));
+                        }
+                      }}
+                      className="text-[11px] font-semibold text-[#8C6436] hover:underline cursor-pointer"
+                    >
+                      {selectedPhotoIds.size === sortedPhotos.length ? 'Clear selection' : 'Select all'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedPhotoIds.size > 0 && (
+                      <button
+                        type="button"
+                        disabled={deletingPhotos}
+                        onClick={handleDeleteSelectedPhotos}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        {deletingPhotos ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                        Delete Selected ({selectedPhotoIds.size})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        autoPopulateEditorialLayouts();
+                        setActiveTab('layouts');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAF4E8] border border-[#EEDFCA] text-xs font-semibold text-[#8C6436] hover:bg-[#F3E7D2] transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Auto-Build Layouts
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {sortedPhotos.map((photo, idx) => {
                     const isCover = editingProject.coverImage === photo.url;
+                    const isChecked = selectedPhotoIds.has(photo.id);
                     return (
                       <div
                         key={photo.id}
@@ -1321,9 +1791,11 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                         className={`bg-white rounded-2xl border overflow-hidden transition-all ${
                           draggedPhotoId === photo.id
                             ? 'opacity-50 border-[#B58B5C]'
-                            : isCover
-                              ? 'border-[#B58B5C] ring-1 ring-[#B58B5C]/30'
-                              : 'border-[#E8E2D2]'
+                            : isChecked
+                              ? 'border-rose-500 ring-2 ring-rose-500/25'
+                              : isCover
+                                ? 'border-[#B58B5C] ring-1 ring-[#B58B5C]/30'
+                                : 'border-[#E8E2D2]'
                         }`}
                       >
                         <div className="relative aspect-[4/5] bg-slate-900 overflow-hidden group">
@@ -1334,6 +1806,13 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                           />
 
                           <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => togglePhotoSelection(photo.id)}
+                              aria-label={`Select photo ${idx + 1}`}
+                              className="w-4 h-4 accent-rose-600 rounded cursor-pointer shadow-xs"
+                            />
                             <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/65 backdrop-blur-xs text-[10px] font-bold text-white cursor-grab active:cursor-grabbing">
                               <GripVertical className="w-3 h-3" />#{idx + 1}
                             </span>
@@ -1395,8 +1874,9 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                             </button>
                             <button
                               type="button"
+                              disabled={deletingPhotos}
                               onClick={() => handleDeletePhoto(photo)}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-50 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               Remove
@@ -1412,92 +1892,173 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
           </div>
         )}
 
-        {/* TAB 3: EDITORIAL LAYOUTS */}
+        {/* TAB 3: FLEXIBLE EDITORIAL PAGE COMPOSER */}
         {activeTab === 'layouts' && (
           <div className="space-y-6">
-            <div className="bg-white rounded-2xl border border-[#E8E2D2] p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-white rounded-2xl border border-[#E8E2D2] p-5 sm:p-6 space-y-5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-base font-bold text-[#1F1714]">Editorial Layout Composer</h2>
+                  <h2 className="text-base font-bold text-[#1F1714]">Flexible Editorial Page Composer</h2>
                   <p className="text-xs text-[#7A6E68] mt-0.5">
-                    Arrange your photographs into magazine-style sections using the same editorial grid presets as your Journal.
+                    Add, remove, hide, and reorder sections freely to curate each project like a bespoke monograph.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={autoPopulateEditorialLayouts}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF4E8] border border-[#EEDFCA] text-xs font-semibold text-[#8C6436] hover:bg-[#F3E7D2] transition-colors cursor-pointer shrink-0"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Auto-Arrange All Photos
-                </button>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => applyEditorialTemplate('photo-only')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-[11px] font-semibold text-[#1F1714] hover:border-[#B58B5C] hover:bg-[#FAF4E8] transition-colors cursor-pointer"
+                  >
+                    <Maximize2 className="w-3 h-3 text-[#B58B5C]" />
+                    Photo-Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyEditorialTemplate('magazine')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-[11px] font-semibold text-[#1F1714] hover:border-[#B58B5C] hover:bg-[#FAF4E8] transition-colors cursor-pointer"
+                  >
+                    <Columns2 className="w-3 h-3 text-[#B58B5C]" />
+                    Magazine Story
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyEditorialTemplate('monograph')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-[11px] font-semibold text-[#1F1714] hover:border-[#B58B5C] hover:bg-[#FAF4E8] transition-colors cursor-pointer"
+                  >
+                    <BookOpen className="w-3 h-3 text-[#B58B5C]" />
+                    Monograph
+                  </button>
+                  <button
+                    type="button"
+                    onClick={autoPopulateEditorialLayouts}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FAF4E8] border border-[#EEDFCA] text-[11px] font-semibold text-[#8C6436] hover:bg-[#F3E7D2] transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    Auto-Arrange Photos
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                {(Object.keys(EDITORIAL_LAYOUT_CONFIGS) as EditorialGridLayout[]).map((key) => {
-                  const cfg = EDITORIAL_LAYOUT_CONFIGS[key];
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => addEditorialBlock(key)}
-                      className="p-3 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] hover:border-[#B58B5C] hover:bg-[#FAF4E8] text-left transition-all cursor-pointer"
-                    >
-                      <div className="text-xs font-bold text-[#1F1714]">{cfg.iconLabel}</div>
-                      <div className="text-[10.5px] text-[#7A6E68] mt-0.5 leading-snug">
-                        {cfg.name} · {cfg.recommendedCount} {cfg.recommendedCount === 1 ? 'photo' : 'photos'}
-                      </div>
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => addEditorialBlock('text')}
-                  className="p-3 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] hover:border-[#B58B5C] hover:bg-[#FAF4E8] text-left transition-all cursor-pointer"
-                >
-                  <div className="text-xs font-bold text-[#1F1714] flex items-center gap-1.5">
-                    <AlignLeft className="w-3.5 h-3.5 text-[#B58B5C]" />
-                    Text
+              {/* Section palette grouped by purpose */}
+              <div className="space-y-3 pt-1">
+                <div>
+                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#7A6E68] mb-2">
+                    Photographic Layouts
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                    {(['full-width', '2-col', '3-col', 'asymmetric', 'mosaic'] as ProjectLayoutBlockType[]).map((key) => {
+                      const meta = PROJECT_BLOCK_META[key];
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => addEditorialBlock(key)}
+                          className="p-3 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] hover:border-[#B58B5C] hover:bg-[#FAF4E8] text-left transition-all cursor-pointer"
+                        >
+                          <div className="text-xs font-bold text-[#1F1714]">+ {meta.shortLabel}</div>
+                          <div className="text-[10.5px] text-[#7A6E68] mt-0.5 leading-snug">
+                            {meta.maxPhotos} {meta.maxPhotos === 1 ? 'photo' : 'photos'}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="text-[10.5px] text-[#7A6E68] mt-0.5 leading-snug">
-                    Editorial pull quote or chapter break
+                </div>
+
+                <div>
+                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#7A6E68] mb-2">
+                    Storytelling &amp; Reusable Sections
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                    {(['image-text', 'text', 'description', 'gallery', 'credits'] as ProjectLayoutBlockType[]).map((key) => {
+                      const meta = PROJECT_BLOCK_META[key];
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => addEditorialBlock(key)}
+                          className="p-3 rounded-xl border border-[#E8E2D2] bg-[#FDFBF7] hover:border-[#B58B5C] hover:bg-[#FAF4E8] text-left transition-all cursor-pointer"
+                        >
+                          <div className="text-xs font-bold text-[#1F1714]">+ {meta.shortLabel}</div>
+                          <div className="text-[10.5px] text-[#7A6E68] mt-0.5 leading-snug line-clamp-2">
+                            {meta.category === 'section' ? 'Place section here' : meta.maxPhotos === 1 ? '1 photo + text' : 'Rich text block'}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
-                </button>
+                </div>
               </div>
             </div>
 
             {sortedBlocks.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#E8E2D2] p-12 text-center">
-                <LayoutGrid className="w-10 h-10 text-[#CBBDB8] mx-auto mb-3" />
-                <p className="text-sm font-medium text-[#1F1714]">No editorial sections added yet</p>
-                <p className="text-xs text-[#7A6E68] mt-1">
-                  Pick a layout above or click “Auto-Arrange All Photos” to build your story flow.
+              <div className="bg-white rounded-2xl border border-[#E8E2D2] p-12 text-center space-y-2">
+                <LayoutGrid className="w-10 h-10 text-[#CBBDB8] mx-auto" />
+                <p className="text-sm font-medium text-[#1F1714]">No custom sections configured yet</p>
+                <p className="text-xs text-[#7A6E68] max-w-md mx-auto leading-relaxed">
+                  Your project will still display the hero photograph, optional description (if written), gallery photos, and credits automatically. Add sections or pick a starter layout above to curate the exact order.
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
                 {sortedBlocks.map((block, idx) => {
+                  const meta = PROJECT_BLOCK_META[block.type] || PROJECT_BLOCK_META['full-width'];
+                  const isDisabled = block.enabled === false;
+                  const maxPhotos = meta.maxPhotos;
                   const isText = block.type === 'text';
-                  const cfg = !isText ? EDITORIAL_LAYOUT_CONFIGS[block.type] : null;
-                  const maxPhotos = cfg?.recommendedCount || 0;
+                  const isImageText = block.type === 'image-text';
+                  const isPhotoBlock = maxPhotos > 0;
+                  const isSpecialSection =
+                    block.type === 'description' || block.type === 'gallery' || block.type === 'credits';
 
                   return (
                     <div
                       key={block.id}
-                      className="bg-white rounded-2xl border border-[#E8E2D2] p-5 space-y-4"
+                      className={`bg-white rounded-2xl border p-5 space-y-4 transition-all ${
+                        isDisabled
+                          ? 'border-[#E8E2D2]/80 opacity-65'
+                          : 'border-[#E8E2D2]'
+                      }`}
                     >
+                      {/* Section Header Bar */}
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F2ECE1]">
-                        <div className="flex items-center gap-2.5">
-                          <span className="px-2.5 py-1 rounded-lg bg-[#221815] text-white text-[10px] font-bold uppercase tracking-wider">
-                            #{idx + 1} · {isText ? 'Text Break' : cfg?.name}
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider ${
+                              isDisabled
+                                ? 'bg-[#EAE4D9] text-[#6D635D]'
+                                : 'bg-[#221815] text-white'
+                            }`}
+                          >
+                            {idx + 1}. {meta.label}
                           </span>
-                          {!isText && (
+                          {isDisabled && (
+                            <span className="text-[11px] font-semibold text-[#8C8078]">Hidden</span>
+                          )}
+                          {isPhotoBlock && (
                             <span className="text-xs text-[#7A6E68]">
-                              {block.photoIds.length}/{maxPhotos} selected
+                              {block.photoIds.length}/{maxPhotos} photo{maxPhotos === 1 ? '' : 's'}
                             </span>
                           )}
                         </div>
+
                         <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateEditorialBlock(block.id, { enabled: isDisabled ? true : false })
+                            }
+                            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                              isDisabled
+                                ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                : 'border-[#E8E2D2] text-[#6D635D] hover:text-[#1F1714]'
+                            }`}
+                            title={isDisabled ? 'Enable section' : 'Hide section without deleting'}
+                          >
+                            {isDisabled ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            <span className="hidden sm:inline">{isDisabled ? 'Hidden' : 'Visible'}</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => moveEditorialBlock(block.id, -1)}
@@ -1528,33 +2089,142 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                             type="button"
                             onClick={() => removeEditorialBlock(block.id)}
                             className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            title="Delete section"
+                            title="Remove section"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
 
-                      {isText ? (
-                        <div className="space-y-3">
+                      {/* Common Section Options Row */}
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div className="sm:col-span-5">
+                          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1">
+                            Optional Section Label
+                          </label>
                           <input
                             type="text"
-                            value={block.heading || ''}
-                            onChange={(e) => updateEditorialBlock(block.id, { heading: e.target.value })}
-                            placeholder="Optional chapter heading or quote"
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-sm font-serif text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
-                          />
-                          <textarea
-                            rows={3}
-                            value={block.body || ''}
-                            onChange={(e) => updateEditorialBlock(block.id, { body: e.target.value })}
-                            placeholder="Write narrative text for this pause in the visual story..."
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-sm text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            value={block.sectionTitle || ''}
+                            onChange={(e) =>
+                              updateEditorialBlock(block.id, { sectionTitle: e.target.value })
+                            }
+                            placeholder={
+                              block.type === 'credits'
+                                ? 'Credits'
+                                : block.type === 'gallery'
+                                ? 'Selected Plates'
+                                : 'e.g. Behind the Scenes, Art Direction...'
+                            }
+                            className="w-full px-3 py-1.5 rounded-lg border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
                           />
                         </div>
-                      ) : (
+
+                        {block.type !== 'credits' && block.type !== 'gallery' && (
+                          <div className="sm:col-span-3">
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1">
+                              Width
+                            </label>
+                            <select
+                              value={block.width || (block.type === 'full-width' ? 'full' : block.type === 'text' || block.type === 'description' ? 'narrow' : 'wide')}
+                              onChange={(e) =>
+                                updateEditorialBlock(block.id, {
+                                  width: e.target.value as ProjectBlockWidth,
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            >
+                              <option value="narrow">Narrow</option>
+                              <option value="wide">Wide</option>
+                              {(block.type === 'full-width' || block.type === '2-col' || block.type === '3-col') && (
+                                <option value="full">Full Bleed</option>
+                              )}
+                            </select>
+                          </div>
+                        )}
+
+                        {(block.type === 'image-text' || block.type === 'asymmetric' || block.type === 'mosaic') && (
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1">
+                              {block.type === 'image-text' ? 'Image Side' : 'Lead Side'}
+                            </label>
+                            <select
+                              value={block.mediaSide || 'left'}
+                              onChange={(e) =>
+                                updateEditorialBlock(block.id, {
+                                  mediaSide: e.target.value as 'left' | 'right',
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            >
+                              <option value="left">Left</option>
+                              <option value="right">Right</option>
+                            </select>
+                          </div>
+                        )}
+
+                        {(isText || isImageText || block.type === 'description') && (
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#7A6E68] mb-1">
+                              Text Align
+                            </label>
+                            <select
+                              value={block.alignment || (isText ? 'center' : 'left')}
+                              onChange={(e) =>
+                                updateEditorialBlock(block.id, {
+                                  alignment: e.target.value as ProjectTextAlign,
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            >
+                              <option value="left">Left</option>
+                              <option value="center">Center</option>
+                              <option value="right">Right</option>
+                            </select>
+                          </div>
+                        )}
+
+                        {(isPhotoBlock || block.type === 'gallery') && (
+                          <div className="sm:col-span-2 flex items-end pb-1">
+                            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#564B45] cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(block.preserveAspect)}
+                                onChange={(e) =>
+                                  updateEditorialBlock(block.id, { preserveAspect: e.target.checked })
+                                }
+                                className="accent-[#B58B5C] w-3.5 h-3.5"
+                              />
+                              Don&apos;t crop
+                            </label>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Special Section Notice */}
+                      {isSpecialSection && (
+                        <div className="px-4 py-3 rounded-xl bg-[#FAF7F2] border border-[#EFEAE0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6D635D]">
+                          <span>
+                            {block.type === 'description'
+                              ? 'Renders your optional Project Description at this exact position. Hidden automatically if disabled or empty.'
+                              : block.type === 'gallery'
+                              ? 'Automatically displays all uploaded photographs not already placed in another layout section above.'
+                              : 'Renders your project credits list here (hidden automatically if no credits are added).'}
+                          </span>
+                          {block.type === 'description' && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('details')}
+                              className="text-[#8C6436] font-semibold underline underline-offset-2 cursor-pointer"
+                            >
+                              Edit Description
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Photo Selector Strip */}
+                      {isPhotoBlock && (
                         <div className="space-y-3">
-                          {/* Photo selector strip */}
                           {sortedPhotos.length === 0 ? (
                             <p className="text-xs italic text-[#7A6E68]">
                               Upload photos in the Photos tab to place them inside this section.
@@ -1592,12 +2262,43 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                             </div>
                           )}
 
+                          {!isImageText && (
+                            <input
+                              type="text"
+                              value={block.caption || ''}
+                              onChange={(e) => updateEditorialBlock(block.id, { caption: e.target.value })}
+                              placeholder="Optional subtle caption beneath this layout"
+                              className="w-full px-3 py-2 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            />
+                          )}
+                        </div>
+                      )}
+
+                      {/* Rich Text Content for Text / Image+Text blocks */}
+                      {(isText || isImageText) && (
+                        <div className="space-y-3">
                           <input
                             type="text"
-                            value={block.caption || ''}
-                            onChange={(e) => updateEditorialBlock(block.id, { caption: e.target.value })}
-                            placeholder="Optional section caption (shown below this layout)"
-                            className="w-full px-3 py-2 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-xs text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                            value={block.heading || ''}
+                            onChange={(e) => updateEditorialBlock(block.id, { heading: e.target.value })}
+                            placeholder={
+                              isImageText
+                                ? 'Optional heading beside the photograph'
+                                : 'Optional chapter heading or title'
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8E2D2] bg-[#FAF7F2] text-base font-serif text-[#1F1714] focus:outline-none focus:ring-2 focus:ring-[#B58B5C]/40"
+                          />
+                          <ProjectRichTextEditor
+                            value={block.body || ''}
+                            onChange={(html) => updateEditorialBlock(block.id, { body: html })}
+                            defaultAlign={block.alignment || (isText ? 'center' : 'left')}
+                            paragraphSpacing={block.paragraphSpacing || 'relaxed'}
+                            minHeightClass="min-h-[140px]"
+                            placeholder={
+                              isImageText
+                                ? 'Write editorial commentary, concept notes, or behind-the-scenes details...'
+                                : 'Write narrative text for this pause in the exhibition...'
+                            }
                           />
                         </div>
                       )}
@@ -1896,7 +2597,7 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                 <div>
                   <h3 className="text-base font-bold text-[#1F1714]">Delete project?</h3>
                   <p className="text-xs text-[#7A6E68]">
-                    “{projectToDelete.title}” and its uploaded project media will be removed permanently.
+                    “{projectToDelete.title}” and all of its uploaded images will be permanently removed from your site and Cloudflare R2 storage. (Photos imported from existing galleries stay safe.)
                   </p>
                 </div>
               </div>
@@ -2236,7 +2937,7 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
               <div>
                 <h3 className="text-base font-bold text-[#1F1714]">Delete project?</h3>
                 <p className="text-xs text-[#7A6E68]">
-                  “{projectToDelete.title}” and its uploaded project media will be removed permanently.
+                  “{projectToDelete.title}” and all of its uploaded images will be permanently removed from your site and Cloudflare R2 storage. (Photos imported from existing galleries stay safe.)
                 </p>
               </div>
             </div>

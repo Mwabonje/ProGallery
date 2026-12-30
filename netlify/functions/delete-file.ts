@@ -39,9 +39,11 @@ export const handler: Handler = async (event) => {
     const allPaths = new Set<string>();
     for (const p of rawPaths) {
       if (!p || typeof p !== "string") continue;
-      allPaths.add(p);
-      const dir = p.substring(0, p.lastIndexOf("/"));
-      const name = p.split("/").pop();
+      const cleanKey = p.replace(/^\/+/, "");
+      if (!cleanKey || cleanKey.includes("..")) continue;
+      allPaths.add(cleanKey);
+      const dir = cleanKey.substring(0, cleanKey.lastIndexOf("/"));
+      const name = cleanKey.split("/").pop();
       if (dir && name) {
         allPaths.add(`${dir}/watermark_${name}`);
         allPaths.add(`${dir}/watermark_${name}.jpg`);

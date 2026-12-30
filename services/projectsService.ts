@@ -249,7 +249,7 @@ export async function uploadProjectImage(
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<UploadedProjectMedia> {
-  const compression = await compressImageUnderTargetSize(file, 450 * 1024);
+  const compression = await compressImageUnderTargetSize(file, 300 * 1024);
   const fileToUpload = compression.file;
 
   const safeProjectFolder = projectId.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -309,21 +309,110 @@ export async function uploadProjectImage(
 }
 
 /**
- * Deletes uploaded project image objects from existing storage via `/api/delete-file`.
+ * Extracts a `projects/...` Cloudflare R2 object key from a public URL as a
+ * fallback when `filePath` was not recorded. Never returns keys outside `projects/`.
+ */
+export function extractProjectR2KeyFromUrl(url?: string | null): string | null {
+  if (!url || typeof url !== 'string') return null;
+  try {
+    const parsed = new URL(url);
+    const decoded = decodeURIComponent(parsed.pathname).replace(/^\/+/, '');
+    if (decoded.startsWith('projects/') && !decoded.includes('..')) {
+      return decoded;
+    }
+    return null;
+  } catch {
+    const clean = url.replace(/^\/+/, '').split('?')[0];
+    if (clean.startsWith('projects/') && !clean.includes('..')) {
+      return clean;
+    }
+    return null;
+  }
+}
+
+export interface StorageDeleteResult {
+  ok: boolean;
+  deletedCount: number;
+}
+
+/**
+ * Deletes uploaded project image objects from Cloudflare R2 via `/api/delete-file`.
+ * Accepts both explicit `filePath` keys and photo URLs (fallback extraction).
  * Only deletes keys scoped under `projects/` so existing portfolio gallery files are never touched.
  */
-export async function deleteProjectStorageFiles(filePaths: string[]): Promise<void> {
-  const safePaths = filePaths.filter((p) => typeof p === 'string' && p.startsWith('projects/'));
-  if (safePaths.length === 0) return;
+export async function deleteProjectStorageFiles(
+  filePaths: Array<string | undefined | null>,
+  urls: Array<string | undefined | null> = []
+): Promise<StorageDeleteResult> {
+  const uniquePaths = new Set<string>();
+
+  for (const p of filePaths) {
+    if (typeof p === 'string') {
+      const clean = p.replace(/^\/+/, '');
+      if (clean.startsWith('projects/') && !clean.includes('..')) {
+        uniquePaths.add(clean);
+      }
+    }
+  }
+  for (const u of urls) {
+    const extracted = extractProjectR2KeyFromUrl(u);
+    if (extracted) {
+      uniquePaths.add(extracted);
+    }
+  }
+
+  const safePaths = Array.from(uniquePaths);
+  if (safePaths.length === 0) {
+    return { ok: true, deletedCount: 0 };
+  }
 
   try {
-    await fetch(getApiUrl('/api/delete-file'), {
+    const res = await fetch(getApiUrl('/api/delete-file'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filePaths: safePaths }),
     });
+    if (!res.ok) {
+      console.warn('Cloudflare R2 delete returned HTTP', res.status);
+      return { ok: false, deletedCount: 0 };
+    }
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: true,
+      deletedCount: typeof data.deletedCount === 'number' ? data.deletedCount : safePaths.length,
+    };
   } catch (err) {
-    console.warn('Could not clean up project media from storage:', err);
+    console.warn('Could not clean up project media from Cloudflare R2:', err);
+    return { ok: false, deletedCount: 0 };
+  }
+}
+
+/**
+ * Deletes the entire Cloudflare R2 folder for a project (`projects/<id>/`),
+ * purging every uploaded image including any orphaned or previously replaced files.
+ */
+export async function deleteProjectFolder(projectId: string): Promise<StorageDeleteResult> {
+  const safeProjectFolder = (projectId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (!safeProjectFolder) return { ok: true, deletedCount: 0 };
+
+  try {
+    const res = await fetch(getApiUrl('/api/delete-folder'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderPath: `projects/${safeProjectFolder}/` }),
+    });
+    if (!res.ok) {
+      console.warn('Cloudflare R2 folder delete returned HTTP', res.status);
+      return { ok: false, deletedCount: 0 };
+    }
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: true,
+      deletedCount: typeof data.deletedCount === 'number' ? data.deletedCount : 0,
+    };
+  } catch (err) {
+    console.warn('Could not delete project folder from Cloudflare R2:', err);
+    return { ok: false, deletedCount: 0 };
   }
 }
 

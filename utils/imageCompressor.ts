@@ -82,8 +82,9 @@ export async function compressImageUnderTargetSize(
           canvas.width = currentWidth;
           canvas.height = currentHeight;
 
-          // Clear and draw with high quality smoothing
-          ctx.clearRect(0, 0, currentWidth, currentHeight);
+          // Clear and fill white background (prevents black background for transparent PNGs)
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, currentWidth, currentHeight);
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, currentWidth, currentHeight);
