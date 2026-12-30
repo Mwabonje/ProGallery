@@ -17,7 +17,10 @@ import { Blog } from './pages/Blog';
 import { BlogPost } from './pages/BlogPost';
 import { About } from './pages/About';
 import { FAQ } from './pages/FAQ';
+import { Projects } from './pages/Projects';
+import { ProjectDetail } from './pages/ProjectDetail';
 import { WhatsAppFloatingChat } from './components/WhatsAppFloatingChat';
+import { syncPublishedProjectsIfNeeded } from './services/projectsService';
 
 const App: React.FC = () => {
   const [session, setSession] = useState<Session | null>(null);
@@ -35,6 +38,7 @@ const App: React.FC = () => {
         setSession(session);
         setLoading(false);
         if (session?.user?.id) {
+          syncPublishedProjectsIfNeeded(session.user.id);
           supabase
             .from('galleries')
             .update({ link_enabled: true })
@@ -78,6 +82,7 @@ const App: React.FC = () => {
       setSession(session);
       setLoading(false);
       if (session?.user?.id) {
+        syncPublishedProjectsIfNeeded(session.user.id);
         supabase
           .from('galleries')
           .update({ link_enabled: true })
@@ -137,6 +142,8 @@ const App: React.FC = () => {
             <Route path="/prints" element={<Navigate to="/" replace />} />
             <Route path="/blog" element={<Blog />} />
             <Route path="/blog/:slug" element={<BlogPost />} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/projects/:slug" element={<ProjectDetail />} />
             <Route path="/about" element={<About />} />
             <Route path="/faq" element={<FAQ />} />
 

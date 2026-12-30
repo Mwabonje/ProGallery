@@ -485,9 +485,11 @@ export const Dashboard: React.FC = () => {
         g.category !== 'ABOUT' && 
         g.category !== 'FAQ' &&
         g.category !== 'PROJECTS' &&
+        g.category !== 'PROJECTS_PUBLIC' &&
         g.client_name !== '__FAQ__' &&
         g.client_name !== '__ABOUT__' &&
         g.client_name !== '__PROJECTS__' &&
+        g.client_name !== '__PROJECTS_PUBLIC__' &&
         g.client_name !== 'SITE_SETTINGS'
       );
 
@@ -2289,7 +2291,7 @@ export const Dashboard: React.FC = () => {
       });
     } else {
       list = galleries
-        .filter(g => g.category !== 'SETTINGS' && g.category !== 'ABOUT' && g.category !== 'FAQ' && g.category !== 'PROJECTS')
+        .filter(g => g.category !== 'SETTINGS' && g.category !== 'ABOUT' && g.category !== 'FAQ' && g.category !== 'PROJECTS' && g.category !== 'PROJECTS_PUBLIC')
         .slice(0, 5)
         .map(g => {
           const isClient = !g.category || g.category.trim() === '';
@@ -7068,7 +7070,7 @@ export const Dashboard: React.FC = () => {
                           "NSSF",
                           ...galleries
                             .map(g => g.category ? g.category.replace(/\s*\[(swipe|grid)\]/gi, '').trim() : '')
-                            .filter(c => Boolean(c) && !['ABOUT', 'SETTINGS', 'FAQ', 'PROJECTS'].includes(c.toUpperCase()))
+                            .filter(c => Boolean(c) && !['ABOUT', 'SETTINGS', 'FAQ', 'PROJECTS', 'PROJECTS_PUBLIC'].includes(c.toUpperCase()))
                         ])).map(cat => (
                           <option key={cat as string} value={cat as string} />
                         ))}

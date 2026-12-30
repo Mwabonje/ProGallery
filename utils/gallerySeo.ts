@@ -50,8 +50,8 @@ const UUID_EXACT_REGEX =
 
 const VIDEO_URL_REGEX = /\.(mp4|mov|webm|ogg|m4v)(\?|$)/i;
 
-const RESERVED_SYSTEM_CATEGORIES = new Set(["SETTINGS", "ABOUT", "FAQ", "PROJECTS"]);
-const RESERVED_SYSTEM_NAMES = new Set(["__FAQ__", "__ABOUT__", "SITE_SETTINGS", "__PROJECTS__"]);
+const RESERVED_SYSTEM_CATEGORIES = new Set(["SETTINGS", "ABOUT", "FAQ", "PROJECTS", "PROJECTS_PUBLIC"]);
+const RESERVED_SYSTEM_NAMES = new Set(["__FAQ__", "__ABOUT__", "SITE_SETTINGS", "__PROJECTS__", "__PROJECTS_PUBLIC__"]);
 
 export const slugifyGalleryName = (text: string): string =>
   String(text || "")

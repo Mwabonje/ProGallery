@@ -6,6 +6,8 @@ import type { ProjectRecord } from '../types/projects';
 
 const PROJECTS_RECORD_CATEGORY = 'PROJECTS';
 const PROJECTS_RECORD_NAME = '__PROJECTS__';
+const PROJECTS_PUBLIC_CATEGORY = 'PROJECTS_PUBLIC';
+const PROJECTS_PUBLIC_NAME = '__PROJECTS_PUBLIC__';
 
 interface ProjectsStoreRow {
   id: string;
@@ -30,6 +32,123 @@ const parseProjectsPayload = (rawTitle?: string | null): ProjectRecord[] => {
 };
 
 /**
+ * Publishes ONLY `status === 'published'` projects into a separate `link_enabled = true`
+ * row so unpublished drafts and archived projects remain strictly private via RLS.
+ */
+export async function syncPublicProjectsSnapshot(
+  userId: string,
+  allProjects: ProjectRecord[]
+): Promise<void> {
+  const publishedOnly = sortByUpdatedDesc(
+    allProjects.filter((p) => p.status === 'published')
+  );
+  const publicPayload = JSON.stringify({
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    projects: publishedOnly,
+  });
+
+  const { data: existing, error: lookupError } = await supabase
+    .from('galleries')
+    .select('id')
+    .eq('photographer_id', userId)
+    .eq('category', PROJECTS_PUBLIC_CATEGORY)
+    .eq('client_name', PROJECTS_PUBLIC_NAME)
+    .order('created_at', { ascending: false })
+    .limit(1);
+
+  if (lookupError) throw lookupError;
+
+  if (existing && existing.length > 0) {
+    const { error } = await supabase
+      .from('galleries')
+      .update({
+        title: publicPayload,
+        link_enabled: true,
+      })
+      .eq('id', existing[0].id)
+      .eq('photographer_id', userId);
+    if (error) throw error;
+    return;
+  }
+
+  // Only create the public snapshot row once at least one project is published
+  if (publishedOnly.length === 0) return;
+
+  const { error } = await supabase.from('galleries').insert({
+    photographer_id: userId,
+    client_name: PROJECTS_PUBLIC_NAME,
+    category: PROJECTS_PUBLIC_CATEGORY,
+    title: publicPayload,
+    link_enabled: true,
+    selection_enabled: false,
+    selection_status: 'completed',
+  });
+  if (error) throw error;
+}
+
+/**
+ * Syncs any already-published projects from the private admin row into the public
+ * snapshot row if it is missing or out of date (runs silently for the signed-in owner).
+ */
+export async function syncPublishedProjectsIfNeeded(userId: string): Promise<void> {
+  try {
+    const store = await fetchProjectsStore(userId);
+    if (store.projects.length === 0) return;
+    await syncPublicProjectsSnapshot(userId, store.projects);
+  } catch (err) {
+    console.warn('Background project publish sync skipped:', err);
+  }
+}
+
+/**
+ * Public read helper: loads strictly published projects visible on `/projects`,
+ * `/projects/:slug`, and the homepage Featured Projects section.
+ */
+export async function fetchPublishedProjects(photographerId?: string): Promise<ProjectRecord[]> {
+  let query = supabase
+    .from('galleries')
+    .select('id, title, photographer_id, created_at')
+    .eq('category', PROJECTS_PUBLIC_CATEGORY)
+    .eq('client_name', PROJECTS_PUBLIC_NAME)
+    .eq('link_enabled', true)
+    .order('created_at', { ascending: false })
+    .limit(5);
+
+  if (photographerId) {
+    query = query.eq('photographer_id', photographerId);
+  }
+
+  const { data, error } = await query;
+  if (error || !data || data.length === 0) return [];
+
+  const merged: ProjectRecord[] = [];
+  const seenIds = new Set<string>();
+  for (const row of data) {
+    for (const proj of parseProjectsPayload(row.title)) {
+      if (proj.status === 'published' && !seenIds.has(proj.id)) {
+        seenIds.add(proj.id);
+        merged.push(proj);
+      }
+    }
+  }
+  return sortByUpdatedDesc(merged);
+}
+
+/**
+ * Loads a single published project by its URL slug.
+ */
+export async function fetchPublishedProjectBySlug(slug: string): Promise<{
+  project: ProjectRecord | null;
+  allPublished: ProjectRecord[];
+}> {
+  const allPublished = await fetchPublishedProjects();
+  const normalized = (slug || '').trim().toLowerCase();
+  const project = allPublished.find((p) => p.slug.toLowerCase() === normalized) || null;
+  return { project, allPublished };
+}
+
+/**
  * Loads the photographer's projects from the existing Supabase `galleries` table
  * using the reserved `__PROJECTS__` system record (matching `__ABOUT__`, `__FAQ__`, `SITE_SETTINGS`).
  * Kept private (`link_enabled: false`) so drafts and internal records never appear publicly.
@@ -47,9 +166,10 @@ export async function fetchProjectsStore(userId: string): Promise<ProjectsStoreR
   if (error) throw error;
 
   if (data && data.length > 0) {
+    const projects = sortByUpdatedDesc(parseProjectsPayload(data[0].title));
     return {
       id: data[0].id,
-      projects: sortByUpdatedDesc(parseProjectsPayload(data[0].title)),
+      projects,
     };
   }
 
@@ -58,7 +178,8 @@ export async function fetchProjectsStore(userId: string): Promise<ProjectsStoreR
 
 /**
  * Persists the updated projects array back to the existing Supabase project
- * under the authenticated photographer's ownership (enforced by existing RLS).
+ * under the authenticated photographer's ownership (enforced by existing RLS),
+ * and immediately updates the public snapshot containing strictly published projects.
  */
 export async function saveProjectsStore(
   userId: string,
@@ -71,6 +192,8 @@ export async function saveProjectsStore(
     updatedAt: new Date().toISOString(),
     projects: ordered,
   });
+
+  let savedId = recordId;
 
   if (recordId) {
     const { data, error } = await supabase
@@ -85,25 +208,28 @@ export async function saveProjectsStore(
       .single();
 
     if (error) throw error;
-    return { id: data.id, projects: ordered };
+    savedId = data.id;
+  } else {
+    const { data, error } = await supabase
+      .from('galleries')
+      .insert({
+        photographer_id: userId,
+        client_name: PROJECTS_RECORD_NAME,
+        category: PROJECTS_RECORD_CATEGORY,
+        title: payload,
+        link_enabled: false,
+        selection_enabled: false,
+        selection_status: 'completed',
+      })
+      .select('id')
+      .single();
+
+    if (error) throw error;
+    savedId = data.id;
   }
 
-  const { data, error } = await supabase
-    .from('galleries')
-    .insert({
-      photographer_id: userId,
-      client_name: PROJECTS_RECORD_NAME,
-      category: PROJECTS_RECORD_CATEGORY,
-      title: payload,
-      link_enabled: false,
-      selection_enabled: false,
-      selection_status: 'completed',
-    })
-    .select('id')
-    .single();
-
-  if (error) throw error;
-  return { id: data.id, projects: ordered };
+  await syncPublicProjectsSnapshot(userId, ordered);
+  return { id: savedId, projects: ordered };
 }
 
 export interface UploadedProjectMedia {

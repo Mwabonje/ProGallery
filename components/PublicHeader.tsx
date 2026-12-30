@@ -26,7 +26,7 @@ interface PublicHeaderProps {
   /** Optional callback when Films category is selected on homepage */
   onSelectCategory?: (category: string) => void;
   /** Optional override for active nav item (e.g. 'portfolio' when inside a portfolio exhibition) */
-  activeNav?: 'portfolio' | 'films' | 'journal' | 'about' | 'faq';
+  activeNav?: 'portfolio' | 'films' | 'projects' | 'journal' | 'about' | 'faq';
   /** True when currently viewing a portfolio gallery page */
   isGalleryView?: boolean;
   /** Slug of the currently active portfolio gallery (or parent collection) */
@@ -368,9 +368,11 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               g.category !== 'ABOUT' &&
               g.category !== 'FAQ' &&
               g.category !== 'PROJECTS' &&
+              g.category !== 'PROJECTS_PUBLIC' &&
               g.client_name !== '__FAQ__' &&
               g.client_name !== '__ABOUT__' &&
               g.client_name !== '__PROJECTS__' &&
+              g.client_name !== '__PROJECTS_PUBLIC__' &&
               g.client_name !== 'SITE_SETTINGS'
           );
           if (mostRecentPortfolio) {
@@ -411,9 +413,11 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               g.category !== 'ABOUT' &&
               g.category !== 'FAQ' &&
               g.category !== 'PROJECTS' &&
+              g.category !== 'PROJECTS_PUBLIC' &&
               g.client_name !== '__FAQ__' &&
               g.client_name !== '__ABOUT__' &&
               g.client_name !== '__PROJECTS__' &&
+              g.client_name !== '__PROJECTS_PUBLIC__' &&
               g.client_name !== 'SITE_SETTINGS' &&
               !getParentGalleryId(g)
           )
@@ -574,6 +578,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   const searchParams = new URLSearchParams(location.search);
   const isFilmsActive = activeNav ? activeNav === 'films' : ((isHome && searchParams.get('category') === 'FILMS') || location.hash === '#films');
   const isPortfolioActive = activeNav ? activeNav === 'portfolio' : (isHome && !isFilmsActive);
+  const isProjectsActive = activeNav ? activeNav === 'projects' : location.pathname.startsWith('/projects');
   const isJournalActive = activeNav ? activeNav === 'journal' : location.pathname.startsWith('/blog');
   const isAboutActive = activeNav ? activeNav === 'about' : location.pathname === '/about';
   const isFaqActive = activeNav ? activeNav === 'faq' : location.pathname === '/faq';
@@ -583,6 +588,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   const isViewingGalleryRoute =
     isGalleryView ||
     (!isHome &&
+      !isProjectsActive &&
       !isJournalActive &&
       !isAboutActive &&
       !isFaqActive &&
@@ -1150,6 +1156,13 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
           )}
 
           <Link
+            to="/projects"
+            className={`${linkBaseClasses} ${isProjectsActive ? activeClass : inactiveClass}`}
+          >
+            Projects
+          </Link>
+
+          <Link
             to="/blog"
             className={`${linkBaseClasses} ${isJournalActive ? activeClass : inactiveClass}`}
           >
@@ -1463,6 +1476,16 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                 Films
               </a>
             )}
+
+            <Link
+              to="/projects"
+              onClick={() => setIsMenuOpen(false)}
+              className={`min-h-[44px] flex items-center py-2.5 border-b border-slate-900/[0.07] dark:border-slate-800/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-300 rounded-md ${
+                isProjectsActive ? 'text-slate-950 dark:text-white font-bold' : 'text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              Projects
+            </Link>
 
             <Link
               to="/blog"

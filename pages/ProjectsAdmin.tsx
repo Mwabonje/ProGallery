@@ -30,6 +30,7 @@ import {
   AlignLeft,
   Sparkles,
   AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -38,6 +39,7 @@ import {
   uploadProjectImage,
   deleteProjectStorageFiles,
   loadExistingGalleryPhotos,
+  syncPublishedProjectsIfNeeded,
   type GalleryPhotoOption,
 } from '../services/projectsService';
 import {
@@ -133,6 +135,9 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
         if (!active) return;
         setStoreRecordId(res.id);
         setProjects(res.projects);
+        if (res.projects.some((p) => p.status === 'published')) {
+          syncPublishedProjectsIfNeeded(userId);
+        }
       } catch (err: any) {
         console.error('Failed to load projects:', err);
         if (active) toast.error(err?.message || 'Could not load projects.');
@@ -794,6 +799,18 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
               <Eye className="w-3.5 h-3.5" />
               Preview
             </button>
+
+            {editingProject.status === 'published' && editingProject.slug && (
+              <a
+                href={`/projects/${editingProject.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                View Live
+              </a>
+            )}
 
             {editingProject.status === 'published' ? (
               <>
@@ -2131,6 +2148,17 @@ export const ProjectsAdmin: React.FC<ProjectsAdminProps> = ({ userId }) => {
                       >
                         <Eye className="w-3 h-3" />
                       </button>
+                      {proj.status === 'published' && proj.slug && (
+                        <a
+                          href={`/projects/${proj.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                          title="View Live on Website"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1">
