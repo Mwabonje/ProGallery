@@ -26,8 +26,6 @@ import { DestinationAvailabilityChecker } from '../components/DestinationAvailab
 import { DESTINATIONS } from '../data/destinations';
 import { GoogleReviewsSlider } from '../components/GoogleReviewsSlider';
 import { DEFAULT_GOOGLE_BUSINESS_CONFIG, GoogleBusinessProfileConfig } from '../data/googleReviews';
-import { fetchPublishedProjects } from '../services/projectsService';
-import type { ProjectRecord } from '../types/projects';
 
 interface PortfolioGallery extends Gallery {
   baseCategory?: string;
@@ -180,7 +178,6 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
     }
   });
   const [aboutGallery, setAboutGallery] = useState<PortfolioGallery | null>(null);
-  const [publishedProjects, setPublishedProjects] = useState<ProjectRecord[]>([]);
   const [loading, setLoading] = useState(() => {
     try {
       return !sessionStorage.getItem('mwabonje_portfolio_cache');
@@ -227,18 +224,6 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
       sessionStorage.setItem('portfolio_category_filter', selectedCategory);
     } catch {}
   };
-
-  useEffect(() => {
-    let active = true;
-    fetchPublishedProjects(photographerId)
-      .then((items) => {
-        if (active) setPublishedProjects(items);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [photographerId]);
 
   useEffect(() => {
     const fetchPortfolio = async () => {
@@ -959,84 +944,6 @@ export function Portfolio({ photographerId }: { photographerId?: string }) {
           </>
         )}
       </section>
-
-      {/* Featured Published Projects Section */}
-      {publishedProjects.length > 0 && (
-        <section className="py-16 md:py-24 px-6 md:px-12 border-t border-slate-200/60 dark:border-slate-800/80 transition-colors">
-          <div className="max-w-7xl mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 md:mb-12">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.22em] font-semibold text-slate-500 dark:text-slate-400 mb-2">
-                  Editorial Stories
-                </p>
-                <h2 className="font-serif text-3xl md:text-5xl font-light tracking-tight text-slate-900 dark:text-slate-100">
-                  Featured Projects
-                </h2>
-              </div>
-              <Link
-                to="/projects"
-                className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] font-semibold text-slate-800 dark:text-slate-200 hover:text-slate-500 dark:hover:text-white transition-colors self-start sm:self-auto"
-              >
-                View All Projects
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-              {publishedProjects.slice(0, 3).map((project) => {
-                const coverImg =
-                  project.coverImage ||
-                  project.photos.find((p) => p.isCover)?.url ||
-                  project.photos[0]?.url ||
-                  '';
-                const coverSrc = coverImg ? rewriteUrlToR2(coverImg) : '';
-                return (
-                  <Link
-                    key={project.id}
-                    to={`/projects/${project.slug}`}
-                    className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-white rounded-sm"
-                  >
-                    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-sm bg-slate-900">
-                      {coverSrc ? (
-                        <ProgressiveImage
-                          src={coverSrc}
-                          alt={project.title}
-                          widths={PORTFOLIO_CARD_WIDTHS}
-                          aspectRatio={4 / 5}
-                          sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
-                          quality={82}
-                          priority="lazy"
-                          containerClassName="relative w-full h-full overflow-hidden bg-slate-900"
-                          className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 p-6 text-center">
-                          <span className="font-serif text-xl text-slate-200">{project.title}</span>
-                        </div>
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent opacity-80 group-hover:opacity-90 transition-opacity duration-500" />
-                      <div className="absolute bottom-0 inset-x-0 p-6 flex items-end justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-[10px] uppercase tracking-[0.2em] font-semibold text-white/80 mb-1.5">
-                            {project.category}
-                            {project.location ? ` · ${project.location}` : ''}
-                          </p>
-                          <h3 className="font-serif text-2xl font-light text-white tracking-wide truncate group-hover:translate-x-0.5 transition-transform duration-300">
-                            {project.title}
-                          </h3>
-                        </div>
-                        <div className="w-9 h-9 shrink-0 rounded-full bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-white group-hover:bg-white group-hover:text-slate-900 transition-all duration-300">
-                          <ArrowUpRight className="w-4 h-4" />
-                        </div>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* Services & Coastal Storytelling Overview Section */}
       {(() => {
