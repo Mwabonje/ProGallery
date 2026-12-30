@@ -166,55 +166,110 @@ export async function syncPublishedProjectsIfNeeded(userId: string): Promise<voi
   return task;
 }
 
+const waitMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isRetryableSupabaseError = (err: unknown): boolean => {
+  if (!err) return false;
+  const msg = String((err as any)?.message || err).toLowerCase();
+  const code = String((err as any)?.code || '').toUpperCase();
+  if (code === 'PGRST116') return false;
+  return (
+    msg.includes('fetch') ||
+    msg.includes('network') ||
+    msg.includes('load failed') ||
+    msg.includes('timeout') ||
+    msg.includes('abort') ||
+    msg.includes('connection') ||
+    msg.includes('temporarily') ||
+    code.startsWith('5') ||
+    !code
+  );
+};
+
 /**
- * Public read helper: loads strictly published projects visible on `/projects`,
- * `/projects/:slug`, and the homepage Featured Projects section.
+ * Public read helper: loads strictly published projects visible on `/projects`
+ * and `/projects/:slug`. Retries transient mobile/network failures automatically
+ * before either returning `[]` or throwing (when `throwOnError` is true).
  */
-export async function fetchPublishedProjects(photographerId?: string): Promise<ProjectRecord[]> {
-  let query = supabase
-    .from('galleries')
-    .select('id, title, photographer_id, created_at')
-    .eq('category', PROJECTS_PUBLIC_CATEGORY)
-    .eq('client_name', PROJECTS_PUBLIC_NAME)
-    .eq('link_enabled', true)
-    .order('created_at', { ascending: false })
-    .limit(5);
+export async function fetchPublishedProjects(
+  photographerId?: string,
+  options?: { throwOnError?: boolean }
+): Promise<ProjectRecord[]> {
+  const retryDelays = [500, 1200];
+  let lastError: unknown = null;
 
-  if (photographerId) {
-    query = query.eq('photographer_id', photographerId);
-  }
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    try {
+      let query = supabase
+        .from('galleries')
+        .select('id, title, photographer_id, created_at')
+        .eq('category', PROJECTS_PUBLIC_CATEGORY)
+        .eq('client_name', PROJECTS_PUBLIC_NAME)
+        .eq('link_enabled', true)
+        .order('created_at', { ascending: false })
+        .limit(5);
 
-  const { data, error } = await query;
-  if (error || !data || data.length === 0) return [];
-
-  // Prefer the snapshot with the newest JSON updatedAt so stale duplicates never win
-  const orderedRows = [...data].sort((a, b) => {
-    const diff = parsePayloadUpdatedAt(b.title) - parsePayloadUpdatedAt(a.title);
-    if (diff !== 0) return diff;
-    return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
-  });
-
-  const merged: ProjectRecord[] = [];
-  const seenIds = new Set<string>();
-  for (const row of orderedRows) {
-    for (const proj of parseProjectsPayload(row.title)) {
-      if (proj.status === 'published' && !seenIds.has(proj.id)) {
-        seenIds.add(proj.id);
-        merged.push(proj);
+      if (photographerId) {
+        query = query.eq('photographer_id', photographerId);
       }
+
+      const { data, error } = await query;
+      if (error) {
+        lastError = error;
+        if (attempt < retryDelays.length && isRetryableSupabaseError(error)) {
+          await waitMs(retryDelays[attempt]);
+          continue;
+        }
+        if (options?.throwOnError) throw error;
+        return [];
+      }
+
+      if (!data || data.length === 0) return [];
+
+      // Prefer the snapshot with the newest JSON updatedAt so stale duplicates never win
+      const orderedRows = [...data].sort((a, b) => {
+        const diff = parsePayloadUpdatedAt(b.title) - parsePayloadUpdatedAt(a.title);
+        if (diff !== 0) return diff;
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
+
+      const merged: ProjectRecord[] = [];
+      const seenIds = new Set<string>();
+      for (const row of orderedRows) {
+        for (const proj of parseProjectsPayload(row.title)) {
+          if (proj.status === 'published' && !seenIds.has(proj.id)) {
+            seenIds.add(proj.id);
+            merged.push(proj);
+          }
+        }
+      }
+      return sortByUpdatedDesc(merged);
+    } catch (err) {
+      lastError = err;
+      if (attempt < retryDelays.length && isRetryableSupabaseError(err)) {
+        await waitMs(retryDelays[attempt]);
+        continue;
+      }
+      if (options?.throwOnError) throw err;
+      return [];
     }
   }
-  return sortByUpdatedDesc(merged);
+
+  if (options?.throwOnError && lastError) throw lastError;
+  return [];
 }
 
 /**
  * Loads a single published project by its URL slug.
  */
-export async function fetchPublishedProjectBySlug(slug: string): Promise<{
+export async function fetchPublishedProjectBySlug(
+  slug: string,
+  options?: { throwOnError?: boolean }
+): Promise<{
   project: ProjectRecord | null;
   allPublished: ProjectRecord[];
 }> {
-  const allPublished = await fetchPublishedProjects();
+  const allPublished = await fetchPublishedProjects(undefined, options);
   const normalized = (slug || '').trim().toLowerCase();
   const project = allPublished.find((p) => p.slug.toLowerCase() === normalized) || null;
   return { project, allPublished };

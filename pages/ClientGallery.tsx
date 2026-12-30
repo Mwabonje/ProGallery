@@ -31,6 +31,8 @@ import {
   PlayCircle,
   ChevronDown,
   Link2Off,
+  RefreshCw,
+  WifiOff,
 } from "lucide-react";
 import { supabase } from "../services/supabase";
 import { Gallery, GalleryFile } from "../types";
@@ -106,6 +108,7 @@ export const ClientGallery: React.FC = () => {
   const [downloadedImageIds, setDownloadedImageIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorType, setErrorType] = useState<'not_found' | 'disabled' | 'network' | null>(null);
   const [showPayModal, setShowPayModal] = useState(false);
   const [showExtraImageModal, setShowExtraImageModal] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
@@ -232,6 +235,7 @@ export const ClientGallery: React.FC = () => {
       window.scrollTo({ top: 0, behavior: "auto" });
       setLoading(true);
       setError(null);
+      setErrorType(null);
       setGallery(null);
       setParentGallery(null);
       setSubGalleries([]);
@@ -277,6 +281,20 @@ export const ClientGallery: React.FC = () => {
       }
     }
   }, [galleryId]);
+
+  useEffect(() => {
+    if (errorType !== 'network') return;
+    const handleOnline = () => {
+      if (!galleryId) return;
+      setLoading(true);
+      setError(null);
+      setErrorType(null);
+      const requestId = ++activeLoadIdRef.current;
+      loadGallery(requestId);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [errorType, galleryId]);
 
   const toggleLocalFavourite = (file: GalleryFile) => {
     setLocalFavouriteIds((prev) => {
@@ -655,34 +673,76 @@ export const ClientGallery: React.FC = () => {
           galleryId,
         );
 
-      if (isUUID) {
-        const { data, error } = await supabase
-          .from("galleries")
-          .select("*")
-          .eq("id", galleryId)
-          .single();
-        galData = data;
-        galError = error;
-      } else {
-        // It's a slug, fetch active galleries and find the matching one
-        const { data, error } = await supabase
-          .from("galleries")
-          .select("*")
-          .order("created_at", { ascending: false });
+      const isTransientGalleryError = (err: any) => {
+        if (!err) return false;
+        const code = String(err?.code || '').toUpperCase();
+        if (code === 'PGRST116') return false; // definitively 0 rows
+        const msg = String(err?.message || err).toLowerCase();
+        return (
+          msg.includes('fetch') ||
+          msg.includes('network') ||
+          msg.includes('load failed') ||
+          msg.includes('timeout') ||
+          msg.includes('abort') ||
+          msg.includes('connection') ||
+          code.startsWith('5') ||
+          !code
+        );
+      };
 
-        if (data) {
-          galData =
-            data.find((g) => generateSlug(g.client_name) === galleryId) || null;
+      const retryDelays = [500, 1200];
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        galData = null;
+        galError = null;
+        try {
+          if (isUUID) {
+            const { data, error } = await supabase
+              .from("galleries")
+              .select("*")
+              .eq("id", galleryId)
+              .single();
+            galData = data;
+            galError = error;
+          } else {
+            // It's a slug, fetch active galleries and find the matching one
+            const { data, error } = await supabase
+              .from("galleries")
+              .select("*")
+              .order("created_at", { ascending: false });
+
+            if (data) {
+              galData =
+                data.find((g) => generateSlug(g.client_name) === galleryId) || null;
+            }
+            galError = error;
+          }
+        } catch (fetchErr) {
+          galError = fetchErr;
         }
-        if (!galData && !error) {
-          galError = new Error("Gallery not found");
+
+        if (isStale()) return;
+
+        // If we found the gallery or got a definitive "not found", stop retrying
+        if (galData) break;
+        if (!galError || galError.code === 'PGRST116') break;
+        if (attempt < retryDelays.length && isTransientGalleryError(galError)) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+          if (isStale()) return;
+          continue;
         }
+        break;
       }
 
       if (isStale()) return;
 
-      if (galError || !galData) {
-        setError("Gallery not found or accessed denied.");
+      if (!galData) {
+        if (galError && galError.code !== 'PGRST116' && isTransientGalleryError(galError)) {
+          setErrorType('network');
+          setError("Having trouble reaching the gallery on your current connection. Please try again.");
+        } else {
+          setErrorType('not_found');
+          setError("Gallery not found or access denied.");
+        }
         setLoading(false);
         return;
       }
@@ -690,6 +750,7 @@ export const ClientGallery: React.FC = () => {
       const activeGalleryId = galData.id;
 
       if (!galData.link_enabled) {
+        setErrorType('disabled');
         setError(
           "This gallery link has been disabled by the photographer. Please contact the photographer for access.",
         );
@@ -885,7 +946,8 @@ export const ClientGallery: React.FC = () => {
     } catch (err) {
       if (!isStale()) {
         console.error(err);
-        setError("Error loading gallery.");
+        setErrorType('network');
+        setError("Having trouble loading this gallery. Please check your connection and try again.");
       }
     } finally {
       if (!isStale()) {
@@ -1741,6 +1803,8 @@ export const ClientGallery: React.FC = () => {
     );
 
   if (error) {
+    const isDisabled = errorType === 'disabled' || error.toLowerCase().includes("disabled");
+    const isNetwork = errorType === 'network';
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-[#0b0f17] p-4 text-center">
         <ManagedHelmet>
@@ -1750,16 +1814,38 @@ export const ClientGallery: React.FC = () => {
         </ManagedHelmet>
         <div className="bg-white dark:bg-[#151c28] p-8 md:p-12 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 max-w-md w-full">
           <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-6">
-            {error.toLowerCase().includes("disabled") ? (
+            {isDisabled ? (
               <Link2Off className="w-8 h-8 text-slate-400" />
+            ) : isNetwork ? (
+              <WifiOff className="w-8 h-8 text-slate-400" />
             ) : (
               <Clock className="w-8 h-8 text-slate-400" />
             )}
           </div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white mb-3">
-            {error.toLowerCase().includes("disabled") ? "Link Disabled" : "Gallery Unavailable"}
+            {isDisabled
+              ? "Link Disabled"
+              : isNetwork
+              ? "Connection Issue"
+              : "Gallery Unavailable"}
           </h1>
           <p className="text-slate-600 dark:text-slate-400 mb-8 leading-relaxed">{error}</p>
+          {!isDisabled && (
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setError(null);
+                setErrorType(null);
+                const requestId = ++activeLoadIdRef.current;
+                loadGallery(requestId);
+              }}
+              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 mb-6 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Try Again
+            </button>
+          )}
           <div className="pt-6 border-t border-slate-100 dark:border-slate-800">
             <p className="text-sm text-slate-400">Mwabonje</p>
           </div>

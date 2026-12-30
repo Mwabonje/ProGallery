@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, RefreshCw, WifiOff, X } from 'lucide-react';
 import { PublicHeader } from '../components/PublicHeader';
 import { SEO, syncManagedHeadTags } from '../components/SEO';
 import { ProjectEditorialView } from '../components/ProjectEditorialView';
@@ -18,29 +18,47 @@ export const ProjectDetail: React.FC = () => {
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [allPublished, setAllPublished] = useState<ProjectRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [lightboxLoaded, setLightboxLoaded] = useState(false);
   const lightboxImgRef = React.useRef<HTMLImageElement | null>(null);
+  const requestIdRef = React.useRef(0);
 
-  useEffect(() => {
-    scrollToTopInstant();
+  const loadProject = useCallback(() => {
     if (!slug) return;
-    let active = true;
+    const reqId = ++requestIdRef.current;
     setLoading(true);
-    fetchPublishedProjectBySlug(slug)
+    setLoadError(false);
+    fetchPublishedProjectBySlug(slug, { throwOnError: true })
       .then((res) => {
-        if (!active) return;
+        if (reqId !== requestIdRef.current) return;
         setProject(res.project);
         setAllPublished(res.allPublished);
       })
-      .catch((err) => console.error('Failed to load project:', err))
+      .catch((err) => {
+        if (reqId !== requestIdRef.current) return;
+        console.error('Failed to load project:', err);
+        setLoadError(true);
+      })
       .finally(() => {
-        if (active) setLoading(false);
+        if (reqId === requestIdRef.current) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
   }, [slug]);
+
+  useEffect(() => {
+    scrollToTopInstant();
+    loadProject();
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [loadProject]);
+
+  useEffect(() => {
+    if (!loadError) return;
+    const handleOnline = () => loadProject();
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [loadError, loadProject]);
 
   useEffect(() => {
     if (!project) return;
@@ -138,6 +156,45 @@ export const ProjectDetail: React.FC = () => {
           <div className="h-3 w-24 bg-[#EAE4D9] dark:bg-slate-800/70 mx-auto" />
           <div className="h-12 w-2/3 bg-[#EAE4D9] dark:bg-slate-800/70 mx-auto" />
           <div className="aspect-[16/9] bg-[#EAE4D9] dark:bg-slate-800/70" />
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError && !project) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0c0e11] text-[#1E1B18] dark:text-[#F4F0E8]">
+        <PublicHeader activeNav="projects" />
+        <div className="max-w-xl mx-auto px-6 py-32 text-center space-y-5">
+          <div className="w-12 h-12 rounded-full bg-[#EFEAE0] dark:bg-slate-800/80 flex items-center justify-center mx-auto">
+            <WifiOff className="w-5 h-5 text-[#8E7B67] dark:text-[#CBB59B]" />
+          </div>
+          <p className="text-[11px] uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B]">
+            Connection Issue
+          </p>
+          <h1 className="font-serif text-4xl font-light text-[#1E1B18] dark:text-[#FAF8F5]">
+            Unable to load project
+          </h1>
+          <p className="text-sm font-light text-[#6D655E] dark:text-slate-400">
+            Your connection may be slow or interrupted. Please try again.
+          </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={loadProject}
+              className="inline-flex items-center gap-2 px-7 py-3 bg-[#1E1B18] text-[#FAF8F5] dark:bg-[#FAF8F5] dark:text-[#0c0e11] text-[11px] font-medium uppercase tracking-[0.2em] hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Try Again
+            </button>
+            <Link
+              to="/projects"
+              className="inline-flex items-center gap-2 px-7 py-3 border border-[#1E1B18] dark:border-[#FAF8F5] text-[#1E1B18] dark:text-[#FAF8F5] text-[11px] font-medium uppercase tracking-[0.2em] hover:bg-[#1E1B18] hover:text-[#FAF8F5] dark:hover:bg-[#FAF8F5] dark:hover:text-[#0c0e11] transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Projects
+            </Link>
+          </div>
         </div>
       </div>
     );
