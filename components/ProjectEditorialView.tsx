@@ -169,7 +169,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
     return (
       <section
         key={override?.key || 'project-description'}
-        className={`${isMobilePreview ? 'py-10 px-5' : 'py-14 sm:py-20 md:py-24 px-6 sm:px-10'} editorial-reveal`}
+        className={`${isMobilePreview ? 'py-8 px-5' : 'py-10 sm:py-14 md:py-16 px-6 sm:px-10'} editorial-reveal`}
       >
         <div
           className={`${textWidthClass(contentWidth, isMobilePreview)} ${alignTextClass(alignment)}`}
@@ -208,19 +208,19 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
     return (
       <section
         key={override?.key || 'project-remaining-gallery'}
-        className={`${isMobilePreview ? 'py-8 px-5' : 'py-12 sm:py-16 md:py-20 px-6 sm:px-10 lg:px-14'}`}
+        className={`${isMobilePreview ? 'py-3 px-5' : 'py-3 sm:py-4 md:py-5 px-6 sm:px-10 lg:px-14'}`}
       >
         <div className={isMobilePreview ? 'max-w-full' : 'max-w-[1320px] mx-auto'}>
           {kicker && (
-            <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-10">
+            <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-5">
               {kicker}
             </p>
           )}
           <div
             className={
               isMobilePreview
-                ? 'grid grid-cols-1 gap-8'
-                : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 lg:gap-x-8 gap-y-12'
+                ? 'grid grid-cols-1 gap-2'
+                : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-1 sm:gap-x-1.5 gap-y-2 sm:gap-y-2.5'
             }
           >
             {remainingPhotos.map((p) =>
@@ -325,7 +325,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
       return (
         <section
           key={block.id}
-          className={`${isMobilePreview ? 'py-10 px-5' : 'py-14 sm:py-20 md:py-24 px-6 sm:px-10'} editorial-reveal`}
+          className={`${isMobilePreview ? 'py-8 px-5' : 'py-10 sm:py-14 md:py-16 px-6 sm:px-10'} editorial-reveal`}
         >
           <div className={`${textWidthClass(block.width || 'narrow', isMobilePreview)} ${alignTextClass(align)}`}>
             {hasKicker && (
@@ -366,7 +366,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
       return (
         <section
           key={block.id}
-          className={`${isMobilePreview ? 'py-10 px-5' : 'py-14 sm:py-20 md:py-24 px-6 sm:px-10 lg:px-14'} editorial-reveal`}
+          className={`${isMobilePreview ? 'py-6 px-5' : 'py-8 sm:py-12 md:py-14 px-6 sm:px-10 lg:px-14'} editorial-reveal`}
         >
           <div
             className={`${isMobilePreview ? 'flex flex-col gap-7' : 'max-w-[1320px] mx-auto grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-14 lg:gap-20 items-center'}`}
@@ -431,7 +431,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
       return (
         <section
           key={block.id}
-          className={`${isMobilePreview ? 'py-6' : 'py-10 sm:py-16'} editorial-reveal`}
+          className={`${isMobilePreview ? 'py-2.5' : 'py-2.5 sm:py-3.5'} editorial-reveal`}
         >
           {block.sectionTitle?.trim() && (
             <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-6 px-6">
@@ -462,19 +462,19 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
       return (
         <section
           key={block.id}
-          className={`${isMobilePreview ? 'py-8' : 'py-12 sm:py-16 md:py-20'} editorial-reveal`}
+          className={`${isMobilePreview ? 'py-2.5' : 'py-2.5 sm:py-3.5'} editorial-reveal`}
         >
           <div className={widthContainerClass(block.width || 'wide', isMobilePreview)}>
             {block.sectionTitle?.trim() && (
-              <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-8">
+              <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-5">
                 {block.sectionTitle}
               </p>
             )}
             <div
               className={
                 isMobilePreview
-                  ? 'grid grid-cols-2 gap-3'
-                  : 'grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-8 lg:gap-10 items-start'
+                  ? 'grid grid-cols-2 gap-1'
+                  : 'grid grid-cols-1 sm:grid-cols-2 gap-x-1 sm:gap-x-1.5 gap-y-2 items-start'
               }
             >
               {blockPhotos.slice(0, 2).map((p) =>
@@ -500,19 +500,19 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
       return (
         <section
           key={block.id}
-          className={`${isMobilePreview ? 'py-8' : 'py-12 sm:py-16 md:py-20'} editorial-reveal`}
+          className={`${isMobilePreview ? 'py-2.5' : 'py-2.5 sm:py-3.5'} editorial-reveal`}
         >
           <div className={widthContainerClass(block.width || 'wide', isMobilePreview)}>
             {block.sectionTitle?.trim() && (
-              <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-8">
+              <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-5">
                 {block.sectionTitle}
               </p>
             )}
             <div
               className={
                 isMobilePreview
-                  ? 'grid grid-cols-3 gap-2'
-                  : 'grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 items-start'
+                  ? 'grid grid-cols-3 gap-1'
+                  : 'grid grid-cols-1 sm:grid-cols-3 gap-x-1 sm:gap-x-1.5 gap-y-2 items-start'
               }
             >
               {blockPhotos.slice(0, 3).map((p) =>
@@ -540,19 +540,19 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
       return (
         <section
           key={block.id}
-          className={`${isMobilePreview ? 'py-8' : 'py-14 sm:py-20 md:py-24'} editorial-reveal`}
+          className={`${isMobilePreview ? 'py-3' : 'py-3 sm:py-4'} editorial-reveal`}
         >
           <div className={widthContainerClass(block.width || 'wide', isMobilePreview)}>
             {block.sectionTitle?.trim() && (
-              <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-10">
+              <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-5">
                 {block.sectionTitle}
               </p>
             )}
             <div
               className={
                 isMobilePreview
-                  ? 'flex flex-col gap-6'
-                  : 'grid grid-cols-12 gap-6 sm:gap-10 lg:gap-14 items-end'
+                  ? 'flex flex-col gap-2'
+                  : 'grid grid-cols-12 gap-x-1.5 sm:gap-x-2 gap-y-2 items-end'
               }
             >
               <div
@@ -608,15 +608,15 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
     return (
       <section
         key={block.id}
-        className={`${isMobilePreview ? 'py-8' : 'py-12 sm:py-16 md:py-20'} editorial-reveal`}
+        className={`${isMobilePreview ? 'py-2.5' : 'py-2.5 sm:py-3.5'} editorial-reveal`}
       >
         <div className={widthContainerClass(block.width || 'wide', isMobilePreview)}>
           {block.sectionTitle?.trim() && (
-            <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-8">
+            <p className="text-center text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#8E7B67] dark:text-[#CBB59B] mb-5">
               {block.sectionTitle}
             </p>
           )}
-          <div className="grid grid-cols-12 gap-3 sm:gap-5 lg:gap-7 items-stretch">
+          <div className="grid grid-cols-12 gap-1 sm:gap-1.5 items-stretch">
             <div
               className={
                 sideA || sideB
@@ -634,7 +634,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
             </div>
             {(sideA || sideB) && (
               <div
-                className={`col-span-12 sm:col-span-5 grid grid-cols-2 sm:flex sm:flex-col gap-3 sm:gap-5 lg:gap-7 ${
+                className={`col-span-12 sm:col-span-5 grid grid-cols-2 sm:flex sm:flex-col gap-1 sm:gap-1.5 ${
                   leadRight ? 'sm:order-1' : 'sm:order-2'
                 }`}
               >
@@ -668,7 +668,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
   return (
     <div className="w-full bg-[#FAF8F5] dark:bg-[#0c0e11] text-[#1E1B18] dark:text-[#F4F0E8] transition-colors duration-300">
       {/* Exhibition Hero Header — editorial serif, unboxed metadata, full-bleed cover */}
-      <header className={isMobilePreview ? 'pt-6 pb-8' : 'pt-10 sm:pt-14 md:pt-16 pb-10 sm:pb-14'}>
+      <header className={isMobilePreview ? 'pt-6 pb-3' : 'pt-10 sm:pt-14 md:pt-16 pb-3 sm:pb-4'}>
         <div
           className={`${
             isMobilePreview ? 'px-5 text-center' : 'max-w-4xl mx-auto px-6 sm:px-10 text-center'
