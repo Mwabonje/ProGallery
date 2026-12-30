@@ -16,7 +16,9 @@ export const ProjectDetail: React.FC = () => {
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [allPublished, setAllPublished] = useState<ProjectRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [lightboxPhoto, setLightboxPhoto] = useState<ProjectPhoto | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [lightboxLoaded, setLightboxLoaded] = useState(false);
+  const lightboxImgRef = React.useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     scrollToTopInstant();
@@ -43,30 +45,82 @@ export const ProjectDetail: React.FC = () => {
     [project]
   );
 
-  const lightboxIndex = useMemo(() => {
-    if (!lightboxPhoto) return -1;
-    return sortedPhotos.findIndex((p) => p.id === lightboxPhoto.id);
-  }, [lightboxPhoto, sortedPhotos]);
+  const lightboxPhoto =
+    lightboxIndex !== null && lightboxIndex >= 0 && lightboxIndex < sortedPhotos.length
+      ? sortedPhotos[lightboxIndex]
+      : null;
+
+  const openLightbox = useCallback(
+    (photo: ProjectPhoto) => {
+      let idx = sortedPhotos.findIndex((p) => p.id && p.id === photo.id);
+      if (idx < 0) {
+        idx = sortedPhotos.findIndex((p) => p.url === photo.url);
+      }
+      if (idx >= 0) setLightboxIndex(idx);
+    },
+    [sortedPhotos]
+  );
+
+  const closeLightbox = useCallback(() => setLightboxIndex(null), []);
 
   const goLightbox = useCallback(
     (delta: number) => {
-      if (sortedPhotos.length === 0 || lightboxIndex < 0) return;
-      const nextIdx = (lightboxIndex + delta + sortedPhotos.length) % sortedPhotos.length;
-      setLightboxPhoto(sortedPhotos[nextIdx]);
+      if (sortedPhotos.length <= 1) return;
+      setLightboxIndex((prev) => {
+        const current = prev ?? 0;
+        return (current + delta + sortedPhotos.length) % sortedPhotos.length;
+      });
     },
-    [sortedPhotos, lightboxIndex]
+    [sortedPhotos.length]
   );
 
   useEffect(() => {
-    if (!lightboxPhoto) return;
+    if (lightboxIndex === null) return;
+    // Reset fade state for the newly selected image, or mark ready if already cached
+    setLightboxLoaded(false);
+    const frame = requestAnimationFrame(() => {
+      if (lightboxImgRef.current?.complete && lightboxImgRef.current.naturalWidth > 0) {
+        setLightboxLoaded(true);
+      }
+    });
+
+    // Preload adjacent images so arrow navigation fades in smoothly without delay
+    if (sortedPhotos.length > 1) {
+      const prevIdx = (lightboxIndex - 1 + sortedPhotos.length) % sortedPhotos.length;
+      const nextIdx = (lightboxIndex + 1) % sortedPhotos.length;
+      [prevIdx, nextIdx].forEach((idx) => {
+        const target = sortedPhotos[idx];
+        if (!target?.url) return;
+        const preload = new Image();
+        preload.referrerPolicy = 'no-referrer';
+        preload.src = getOptimizedImageUrl(rewriteUrlToR2(target.url), 1920, undefined, 88);
+      });
+    }
+
+    return () => cancelAnimationFrame(frame);
+  }, [lightboxIndex, sortedPhotos]);
+
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxPhoto(null);
-      else if (e.key === 'ArrowRight') goLightbox(1);
-      else if (e.key === 'ArrowLeft') goLightbox(-1);
+      if (e.key === 'Escape') {
+        closeLightbox();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goLightbox(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goLightbox(-1);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxPhoto, goLightbox]);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxIndex, closeLightbox, goLightbox]);
 
   if (loading) {
     return (
@@ -149,7 +203,7 @@ export const ProjectDetail: React.FC = () => {
       </div>
 
       <article>
-        <ProjectEditorialView project={project} onPhotoClick={setLightboxPhoto} />
+        <ProjectEditorialView project={project} onPhotoClick={openLightbox} />
 
         {(prevProject || nextProject) && (
           <nav
@@ -193,18 +247,21 @@ export const ProjectDetail: React.FC = () => {
         )}
       </article>
 
-      {lightboxPhoto && (
+      {lightboxPhoto && lightboxIndex !== null && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Photograph viewer"
-          onClick={() => setLightboxPhoto(null)}
-          className="fixed inset-0 z-[120] bg-[#12100E]/95 flex items-center justify-center p-4 sm:p-8 cursor-zoom-out"
+          onClick={closeLightbox}
+          className="fixed inset-0 z-[200] bg-[#12100E]/95 flex items-center justify-center p-4 sm:px-20 sm:py-8 cursor-zoom-out"
         >
           <button
             type="button"
-            onClick={() => setLightboxPhoto(null)}
-            className="absolute top-5 right-5 w-11 h-11 rounded-full bg-white/10 text-white hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              closeLightbox();
+            }}
+            className="absolute top-5 right-5 z-20 w-11 h-11 rounded-full bg-black/50 border border-white/25 text-white hover:bg-black/75 flex items-center justify-center transition-colors cursor-pointer"
             aria-label="Close photo preview"
           >
             <X className="w-5 h-5" />
@@ -218,10 +275,10 @@ export const ProjectDetail: React.FC = () => {
                   e.stopPropagation();
                   goLightbox(-1);
                 }}
-                className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 text-white hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/50 border border-white/25 text-white hover:bg-black/75 flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Previous photograph"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
               </button>
               <button
                 type="button"
@@ -229,30 +286,44 @@ export const ProjectDetail: React.FC = () => {
                   e.stopPropagation();
                   goLightbox(1);
                 }}
-                className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 text-white hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/50 border border-white/25 text-white hover:bg-black/75 flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Next photograph"
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
               </button>
             </>
           )}
 
-          <div
-            className="max-w-5xl max-h-full flex flex-col items-center gap-3.5"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="relative z-10 max-w-5xl max-h-full flex flex-col items-center gap-3.5 pointer-events-none">
             <img
+              ref={lightboxImgRef}
+              key={lightboxPhoto.id || lightboxIndex}
               src={getOptimizedImageUrl(rewriteUrlToR2(lightboxPhoto.url), 1920, undefined, 88)}
+              onLoad={() => setLightboxLoaded(true)}
+              onError={(e) => {
+                const direct = rewriteUrlToR2(lightboxPhoto.url);
+                if (direct && e.currentTarget.src !== direct) {
+                  e.currentTarget.src = direct;
+                } else {
+                  setLightboxLoaded(true);
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
               alt={lightboxPhoto.alt || project.title}
               referrerPolicy="no-referrer"
-              className="max-h-[82vh] w-auto object-contain"
+              className={`max-h-[82vh] w-auto object-contain pointer-events-auto cursor-default select-none transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                lightboxLoaded ? 'opacity-100 scale-100 lightbox-image-fade' : 'opacity-0 scale-[0.988]'
+              }`}
             />
-            <div className="flex flex-col items-center gap-1 text-center">
+            <div
+              className="flex flex-col items-center gap-1 text-center pointer-events-auto transition-opacity duration-300"
+              onClick={(e) => e.stopPropagation()}
+            >
               {lightboxPhoto.caption && (
                 <p className="text-sm italic font-serif text-white/85">{lightboxPhoto.caption}</p>
               )}
-              {sortedPhotos.length > 1 && lightboxIndex >= 0 && (
-                <p className="text-[11px] uppercase tracking-[0.22em] text-white/50 tabular-nums">
+              {sortedPhotos.length > 1 && (
+                <p className="text-[11px] uppercase tracking-[0.22em] text-white/60 tabular-nums">
                   {lightboxIndex + 1} / {sortedPhotos.length}
                 </p>
               )}

@@ -534,8 +534,24 @@ html.dark .project-editorial-prose hr {
   animation: editorialFadeUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes lightboxFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.lightbox-image-fade {
+  animation: lightboxFadeIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .editorial-reveal {
+  .editorial-reveal,
+  .lightbox-image-fade {
     animation: none;
     opacity: 1;
     transform: none;
