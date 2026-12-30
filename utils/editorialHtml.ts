@@ -89,40 +89,43 @@ export const sanitizeEditorialHtml = (raw?: string | null): string => {
     return escapeHtmlText(normalized.replace(/<[^>]*>/g, ' '));
   }
 
-  const hook = (node: Element) => {
-    if (node.tagName === 'H1' && node.parentNode) {
-      const h2 = node.ownerDocument.createElement('h2');
-      while (node.firstChild) h2.appendChild(node.firstChild);
-      const align = (node as HTMLElement).style?.textAlign;
+  const hook = (node: Node) => {
+    if (!node || node.nodeType !== 1) return;
+    const el = node as Element;
+
+    if (el.tagName === 'H1' && el.parentNode) {
+      const h2 = el.ownerDocument.createElement('h2');
+      while (el.firstChild) h2.appendChild(el.firstChild);
+      const align = (el as HTMLElement).style?.textAlign;
       if (align && SAFE_ALIGNMENTS.has(align)) {
         h2.setAttribute('style', `text-align: ${align}`);
       }
-      node.parentNode.replaceChild(h2, node);
+      el.parentNode.replaceChild(h2, el);
       return;
     }
 
-    if (node.tagName === 'A') {
-      const href = node.getAttribute('href') || '';
+    if (el.tagName === 'A') {
+      const href = el.getAttribute('href') || '';
       if (!isSafeHref(href)) {
-        node.removeAttribute('href');
-        node.removeAttribute('target');
-        node.removeAttribute('rel');
+        el.removeAttribute('href');
+        el.removeAttribute('target');
+        el.removeAttribute('rel');
       } else if (/^https?:\/\//i.test(href)) {
-        node.setAttribute('target', '_blank');
-        node.setAttribute('rel', 'noopener noreferrer');
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer');
       } else {
-        node.removeAttribute('target');
-        node.removeAttribute('rel');
+        el.removeAttribute('target');
+        el.removeAttribute('rel');
       }
     }
 
-    if (node.hasAttribute('style')) {
-      const rawStyle = node.getAttribute('style') || '';
+    if (typeof el.hasAttribute === 'function' && el.hasAttribute('style')) {
+      const rawStyle = el.getAttribute('style') || '';
       const match = rawStyle.match(/text-align\s*:\s*(left|center|right|justify)/i);
       if (match && SAFE_ALIGNMENTS.has(match[1].toLowerCase())) {
-        node.setAttribute('style', `text-align: ${match[1].toLowerCase()}`);
+        el.setAttribute('style', `text-align: ${match[1].toLowerCase()}`);
       } else {
-        node.removeAttribute('style');
+        el.removeAttribute('style');
       }
     }
   };
