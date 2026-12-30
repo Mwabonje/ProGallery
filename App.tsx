@@ -148,6 +148,14 @@ const App: React.FC = () => {
                 <Dashboard />
               ) : <Navigate to="/login" replace />
             } />
+
+            <Route path="/admin/projects" element={
+              loading ? (
+                <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900 text-slate-400">Loading...</div>
+              ) : session ? (
+                <Dashboard />
+              ) : <Navigate to="/login" replace />
+            } />
             
             <Route path="/gallery/:id" element={
               loading ? (

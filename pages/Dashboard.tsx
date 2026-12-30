@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Plus, Eye, EyeOff, Image as ImageIcon, Loader2, Trash2, Heart, Bell, Clock, Globe, User, MousePointerClick, TrendingUp, Link as LinkIcon, Search, Filter, AlertCircle, QrCode, LayoutGrid, GalleryHorizontalEnd, RefreshCw, Database, Camera, FileText, FolderCheck, Mail, CheckCircle2, Shield, Calendar, HelpCircle, Layers, Download, Send, MessageSquare, ArrowUpRight, ArrowRight, ChevronRight, ChevronDown, Package, Users, Folder, CalendarCheck, Coins, Sparkles, ExternalLink, Zap, Settings, UserPlus, FolderPlus, CalendarPlus, Edit2, Share2, Link2, Link2Off, Lock, Unlock, Sliders, ShoppingBag, BarChart2, BarChart3, Play, PlaySquare, Smartphone, SlidersHorizontal, ArrowUpDown, MoreVertical, Copy, Check, Star, X, List, Upload, FileDown, CheckSquare, Square, CreditCard } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { Gallery, ActivityLog } from '../types';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { getOptimizedImageUrl, formatDate, rewriteUrlToR2, getParentGalleryId, getCleanGalleryTitle, getCleanGalleryDescription, getLockedExtraFileIds, buildUpdatedGalleryTitleJson } from '../utils/formatters';
 import { generateSlug } from '../utils/slug';
 import { getApiUrl } from '../utils/api';
@@ -17,6 +17,7 @@ import { FAQManagerModal } from '../components/FAQManagerModal';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { BlogAdmin } from "./BlogAdmin";
 import { PagesAdmin } from "./PagesAdmin";
+import { ProjectsAdmin } from "./ProjectsAdmin";
 import { WhatsAppDeliveryShareModal } from '../components/WhatsAppDeliveryShareModal';
 import { BlogAnalytics } from "../components/BlogAnalytics";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -130,8 +131,11 @@ const formatActivityEvent = (act: { action: string; gallery?: { client_name?: st
 
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
+  const routerLocation = useLocation();
   const [searchParams] = useSearchParams();
-  const currentView = searchParams.get('view') || 'dashboard';
+  const currentView = routerLocation.pathname.startsWith('/admin/projects')
+    ? 'projects'
+    : (searchParams.get('view') || 'dashboard');
   const [galleries, setGalleries] = useState<DashboardGallery[]>([]);
   const [activities, setActivities] = useState<EnrichedActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -480,8 +484,10 @@ export const Dashboard: React.FC = () => {
         g.category !== 'SETTINGS' && 
         g.category !== 'ABOUT' && 
         g.category !== 'FAQ' &&
+        g.category !== 'PROJECTS' &&
         g.client_name !== '__FAQ__' &&
         g.client_name !== '__ABOUT__' &&
+        g.client_name !== '__PROJECTS__' &&
         g.client_name !== 'SITE_SETTINGS'
       );
 
@@ -2283,7 +2289,7 @@ export const Dashboard: React.FC = () => {
       });
     } else {
       list = galleries
-        .filter(g => g.category !== 'SETTINGS' && g.category !== 'ABOUT' && g.category !== 'FAQ')
+        .filter(g => g.category !== 'SETTINGS' && g.category !== 'ABOUT' && g.category !== 'FAQ' && g.category !== 'PROJECTS')
         .slice(0, 5)
         .map(g => {
           const isClient = !g.category || g.category.trim() === '';
@@ -2557,8 +2563,12 @@ export const Dashboard: React.FC = () => {
               </div>
 
               <div 
-                onClick={() => navigate('/dashboard?view=delivery')} 
-                className="flex items-center justify-between px-3.5 py-2.5 rounded-lg cursor-pointer transition-all text-[#CBBDB8] hover:text-[#FDFBF7] hover:bg-[#2C201C]"
+                onClick={() => navigate('/admin/projects')} 
+                className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg cursor-pointer transition-all ${
+                  currentView === 'projects'
+                    ? 'bg-[#B58B5C] text-white shadow-sm font-semibold'
+                    : 'text-[#CBBDB8] hover:text-[#FDFBF7] hover:bg-[#2C201C]'
+                }`}
               >
                 <div className="flex items-center gap-3">
                   <Folder className="w-[17px] h-[17px]" />
@@ -6759,6 +6769,16 @@ export const Dashboard: React.FC = () => {
           <PagesAdmin />
         )}
 
+        {currentView === 'projects' && (
+          userId ? (
+            <ProjectsAdmin userId={userId} userEmail={userEmail} />
+          ) : (
+            <div className="flex items-center justify-center py-24 text-[#7A6E68] text-sm">
+              Loading projects workspace…
+            </div>
+          )
+        )}
+
         {currentView === 'blog-analytics' && (
           <div className="p-8">
              <BlogAnalytics />
@@ -7048,7 +7068,7 @@ export const Dashboard: React.FC = () => {
                           "NSSF",
                           ...galleries
                             .map(g => g.category ? g.category.replace(/\s*\[(swipe|grid)\]/gi, '').trim() : '')
-                            .filter(c => Boolean(c) && !['ABOUT', 'SETTINGS', 'FAQ'].includes(c.toUpperCase()))
+                            .filter(c => Boolean(c) && !['ABOUT', 'SETTINGS', 'FAQ', 'PROJECTS'].includes(c.toUpperCase()))
                         ])).map(cat => (
                           <option key={cat as string} value={cat as string} />
                         ))}

@@ -367,8 +367,10 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               g.category !== 'SETTINGS' &&
               g.category !== 'ABOUT' &&
               g.category !== 'FAQ' &&
+              g.category !== 'PROJECTS' &&
               g.client_name !== '__FAQ__' &&
               g.client_name !== '__ABOUT__' &&
+              g.client_name !== '__PROJECTS__' &&
               g.client_name !== 'SITE_SETTINGS'
           );
           if (mostRecentPortfolio) {
@@ -408,8 +410,10 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               g.category !== 'SETTINGS' &&
               g.category !== 'ABOUT' &&
               g.category !== 'FAQ' &&
+              g.category !== 'PROJECTS' &&
               g.client_name !== '__FAQ__' &&
               g.client_name !== '__ABOUT__' &&
+              g.client_name !== '__PROJECTS__' &&
               g.client_name !== 'SITE_SETTINGS' &&
               !getParentGalleryId(g)
           )
