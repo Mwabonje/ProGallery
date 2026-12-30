@@ -105,7 +105,8 @@ const injectManagedSeoTags = (targetHtml: string, opts: HeadMetaOptions): string
       `  <meta name="twitter:url" content="${escapeAttr(canonical)}" data-rh="true" data-seo-static="true" />`,
       `  <meta name="twitter:title" content="${escapeAttr(opts.title)}" data-rh="true" data-seo-static="true" />`,
       `  <meta name="twitter:description" content="${escapeAttr(opts.description)}" data-rh="true" data-seo-static="true" />`,
-      `  <meta name="twitter:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`
+      `  <meta name="twitter:image" content="${escapeAttr(image)}" data-rh="true" data-seo-static="true" />`,
+      `  <meta name="twitter:image:alt" content="${escapeAttr(imageAlt)}" data-rh="true" data-seo-static="true" />`
     );
   }
 

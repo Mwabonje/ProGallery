@@ -21,6 +21,7 @@ const SINGLETON_META_NAMES = new Set([
 ]);
 
 const SINGLETON_META_PROPERTIES = new Set([
+  'og:site_name',
   'og:type',
   'og:url',
   'og:title',
@@ -189,6 +190,7 @@ export const SEO: React.FC<SEOProps> = ({
       )}
 
       {!noindex && <link rel="canonical" href={canonicalUrl} data-rh="true" />}
+      {!noindex && <meta property="og:site_name" content="Mwabonje Photography" data-rh="true" />}
       {!noindex && <meta property="og:type" content={type} data-rh="true" />}
       {!noindex && <meta property="og:url" content={canonicalUrl} data-rh="true" />}
       {!noindex && <meta property="og:title" content={title} data-rh="true" />}
@@ -217,6 +219,9 @@ export const SEO: React.FC<SEOProps> = ({
       {!noindex && <meta name="twitter:description" content={description} data-rh="true" />}
       {!noindex && resolvedImage && (
         <meta name="twitter:image" content={resolvedImage} data-rh="true" />
+      )}
+      {!noindex && resolvedImage && (
+        <meta name="twitter:image:alt" content={resolvedImageAlt} data-rh="true" />
       )}
       {!noindex && (
         <script type="application/ld+json" data-rh="true">

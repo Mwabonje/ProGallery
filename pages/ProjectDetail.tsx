@@ -2,13 +2,14 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { PublicHeader } from '../components/PublicHeader';
-import { SEO } from '../components/SEO';
+import { SEO, syncManagedHeadTags } from '../components/SEO';
 import { ProjectEditorialView } from '../components/ProjectEditorialView';
 import { fetchPublishedProjectBySlug } from '../services/projectsService';
 import type { ProjectRecord, ProjectPhoto } from '../types/projects';
 import { resolveDescriptionSection } from '../types/projects';
 import { stripHtmlToPlainText } from '../utils/editorialHtml';
 import { getOptimizedImageUrl, rewriteUrlToR2 } from '../utils/formatters';
+import { formatBrandTitle, resolveAbsoluteUrl } from '../utils/seo';
 import { scrollToTopInstant } from '../utils/scroll';
 
 export const ProjectDetail: React.FC = () => {
@@ -39,6 +40,12 @@ export const ProjectDetail: React.FC = () => {
       active = false;
     };
   }, [slug]);
+
+  useEffect(() => {
+    if (!project) return;
+    const frame = requestAnimationFrame(() => syncManagedHeadTags());
+    return () => cancelAnimationFrame(frame);
+  }, [project]);
 
   const sortedPhotos = useMemo(
     () => (project ? [...project.photos].sort((a, b) => a.order - b.order) : []),
@@ -165,12 +172,23 @@ export const ProjectDetail: React.FC = () => {
 
   const coverUrl =
     project.coverImage || sortedPhotos.find((p) => p.isCover)?.url || sortedPhotos[0]?.url || '';
+  const rawShareImage = project.seo?.ogImage?.trim() || coverUrl;
+  const shareImageUrl = rawShareImage
+    ? resolveAbsoluteUrl(rewriteUrlToR2(rawShareImage))
+    : undefined;
+  const seoTitle = formatBrandTitle(
+    project.seo?.metaTitle || project.title,
+    'Project | Mwabonje Photography'
+  );
   const descSection = resolveDescriptionSection(project);
   const seoDesc =
-    project.seo?.metaDescription ||
-    project.excerpt ||
+    project.seo?.metaDescription?.trim() ||
+    project.excerpt?.trim() ||
     stripHtmlToPlainText(descSection.content).slice(0, 155) ||
-    stripHtmlToPlainText(project.description).slice(0, 155);
+    stripHtmlToPlainText(project.description).slice(0, 155) ||
+    `Explore ${project.title} by Mwabonje Photography.`;
+  const canonicalUrl =
+    project.seo?.canonicalUrl?.trim() || `https://mwabonje.co.ke/projects/${project.slug}`;
 
   const currentIndex = allPublished.findIndex((p) => p.id === project.id);
   const prevProject = currentIndex > 0 ? allPublished[currentIndex - 1] : null;
@@ -182,10 +200,12 @@ export const ProjectDetail: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0c0e11] text-[#1E1B18] dark:text-[#F4F0E8] transition-colors duration-300">
       <SEO
-        title={project.seo?.metaTitle || `${project.title} | Mwabonje Photography`}
+        title={seoTitle}
         description={seoDesc}
-        url={project.seo?.canonicalUrl || `https://mwabonje.co.ke/projects/${project.slug}`}
-        image={project.seo?.ogImage || coverUrl || undefined}
+        url={canonicalUrl}
+        type="article"
+        publishDate={project.publishedAt || project.updatedAt || undefined}
+        image={shareImageUrl}
         imageAlt={project.title}
         noindex={Boolean(project.seo?.noIndex)}
       />
