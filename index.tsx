@@ -106,7 +106,7 @@ class RootErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
                 type="button"
                 onClick={() => {
                   this.setState({ hasError: false, error: null });
-                  window.location.href = '/dashboard';
+                  window.location.href = '/';
                 }}
                 style={{
                   padding: '10px 24px',
@@ -119,7 +119,7 @@ class RootErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
                   cursor: 'pointer'
                 }}
               >
-                Go to Dashboard
+                Go to Home
               </button>
             </div>
           </div>
