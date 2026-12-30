@@ -24,10 +24,10 @@ const alignTextClass = (align?: 'left' | 'center' | 'right') => {
 };
 
 const widthContainerClass = (width?: 'narrow' | 'wide' | 'full', isMobile?: boolean) => {
-  if (isMobile) return 'max-w-full px-5';
+  if (isMobile) return width === 'full' ? 'max-w-full px-0' : 'max-w-full px-2';
   if (width === 'full') return 'max-w-none px-0';
-  if (width === 'wide') return 'max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-14';
-  return 'max-w-[1040px] mx-auto px-6 sm:px-10';
+  if (width === 'wide') return 'max-w-[1320px] mx-auto px-2 sm:px-10 lg:px-14';
+  return 'max-w-[1040px] mx-auto px-2 sm:px-10';
 };
 
 const textWidthClass = (width?: 'narrow' | 'wide' | 'full', isMobile?: boolean) => {
@@ -208,7 +208,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
     return (
       <section
         key={override?.key || 'project-remaining-gallery'}
-        className={`${isMobilePreview ? 'py-3 px-5' : 'py-3 sm:py-4 md:py-5 px-6 sm:px-10 lg:px-14'}`}
+        className={`${isMobilePreview ? 'py-2 px-2' : 'py-3 sm:py-4 md:py-5 px-2 sm:px-10 lg:px-14'}`}
       >
         <div className={isMobilePreview ? 'max-w-full' : 'max-w-[1320px] mx-auto'}>
           {kicker && (
@@ -217,11 +217,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
             </p>
           )}
           <div
-            className={
-              isMobilePreview
-                ? 'grid grid-cols-1 gap-2'
-                : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-1 sm:gap-x-1.5 gap-y-2 sm:gap-y-2.5'
-            }
+            className="grid grid-cols-3 gap-x-1 sm:gap-x-1.5 gap-y-1.5 sm:gap-y-2.5"
           >
             {remainingPhotos.map((p) =>
               renderPhotoFrame(p, {
@@ -438,10 +434,10 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
               {block.sectionTitle}
             </p>
           )}
-          <div className={widthContainerClass(isFullBleed ? 'full' : block.width, isFullBleed && isMobilePreview ? true : isMobilePreview)}>
-            <div className={isFullBleed && isMobilePreview ? '-mx-5' : ''}>
+          <div className={widthContainerClass(isFullBleed ? 'full' : block.width, isMobilePreview)}>
+            <div>
               {renderPhotoFrame(p, {
-                aspectClass: isFullBleed ? 'aspect-[4/5] sm:aspect-[16/10] lg:aspect-[16/9]' : 'aspect-[16/10]',
+                aspectClass: isFullBleed ? 'aspect-[16/10] lg:aspect-[16/9]' : 'aspect-[16/10]',
                 preserveAspect: block.preserveAspect !== false,
                 width: 1800,
                 showCaption: !block.caption?.trim(),
@@ -471,11 +467,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
               </p>
             )}
             <div
-              className={
-                isMobilePreview
-                  ? 'grid grid-cols-2 gap-1'
-                  : 'grid grid-cols-1 sm:grid-cols-2 gap-x-1 sm:gap-x-1.5 gap-y-2 items-start'
-              }
+              className="grid grid-cols-2 gap-x-1 sm:gap-x-1.5 gap-y-1.5 sm:gap-y-2 items-start"
             >
               {blockPhotos.slice(0, 2).map((p) =>
                 renderPhotoFrame(p, {
@@ -509,11 +501,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
               </p>
             )}
             <div
-              className={
-                isMobilePreview
-                  ? 'grid grid-cols-3 gap-1'
-                  : 'grid grid-cols-1 sm:grid-cols-3 gap-x-1 sm:gap-x-1.5 gap-y-2 items-start'
-              }
+              className="grid grid-cols-3 gap-x-1 sm:gap-x-1.5 gap-y-1.5 sm:gap-y-2 items-start"
             >
               {blockPhotos.slice(0, 3).map((p) =>
                 renderPhotoFrame(p, {
@@ -548,20 +536,12 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
                 {block.sectionTitle}
               </p>
             )}
-            <div
-              className={
-                isMobilePreview
-                  ? 'flex flex-col gap-2'
-                  : 'grid grid-cols-12 gap-x-1.5 sm:gap-x-2 gap-y-2 items-end'
-              }
-            >
+            <div className="grid grid-cols-12 gap-x-1 sm:gap-x-2 gap-y-1.5 items-end">
               <div
                 className={
-                  isMobilePreview
-                    ? 'w-full'
-                    : secondary
-                    ? `col-span-12 md:col-span-7 ${flipped ? 'md:order-2' : 'md:order-1'}`
-                    : 'col-span-12 md:col-span-10 md:col-start-2'
+                  secondary
+                    ? `col-span-7 ${flipped ? 'order-2' : 'order-1'}`
+                    : 'col-span-10 col-start-2'
                 }
               >
                 {renderPhotoFrame(primary, {
@@ -573,15 +553,11 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
               </div>
               {secondary && (
                 <div
-                  className={
-                    isMobilePreview
-                      ? 'w-[72%] self-end'
-                      : `col-span-12 md:col-span-4 ${
-                          flipped
-                            ? 'md:order-1 md:mb-16'
-                            : 'md:order-2 md:col-start-9 md:mb-16'
-                        }`
-                  }
+                  className={`col-span-4 ${
+                    flipped
+                      ? 'order-1 mb-5 sm:mb-12 md:mb-16'
+                      : 'order-2 col-start-9 mb-5 sm:mb-12 md:mb-16'
+                  }`}
                 >
                   {renderPhotoFrame(secondary, {
                     aspectClass: 'aspect-[4/5]',
@@ -620,12 +596,12 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
             <div
               className={
                 sideA || sideB
-                  ? `col-span-12 sm:col-span-7 ${leadRight ? 'sm:order-2' : 'sm:order-1'}`
+                  ? `col-span-7 ${leadRight ? 'order-2' : 'order-1'}`
                   : 'col-span-12'
               }
             >
               {renderPhotoFrame(lead, {
-                aspectClass: 'aspect-[4/5] sm:aspect-auto sm:h-full',
+                aspectClass: 'h-full',
                 preserveAspect: Boolean(block.preserveAspect),
                 width: 1300,
                 className: 'h-full',
@@ -634,23 +610,23 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
             </div>
             {(sideA || sideB) && (
               <div
-                className={`col-span-12 sm:col-span-5 grid grid-cols-2 sm:flex sm:flex-col gap-1 sm:gap-1.5 ${
-                  leadRight ? 'sm:order-1' : 'sm:order-2'
+                className={`col-span-5 flex flex-col gap-1 sm:gap-1.5 ${
+                  leadRight ? 'order-1' : 'order-2'
                 }`}
               >
                 {sideA &&
                   renderPhotoFrame(sideA, {
-                    aspectClass: 'aspect-[4/5] sm:aspect-[4/3]',
+                    aspectClass: 'aspect-[4/3]',
                     preserveAspect: Boolean(block.preserveAspect),
                     width: 860,
-                    className: 'sm:flex-1',
+                    className: 'flex-1',
                   })}
                 {sideB &&
                   renderPhotoFrame(sideB, {
-                    aspectClass: 'aspect-[4/5] sm:aspect-[4/3]',
+                    aspectClass: 'aspect-[4/3]',
                     preserveAspect: Boolean(block.preserveAspect),
                     width: 860,
-                    className: 'sm:flex-1',
+                    className: 'flex-1',
                   })}
               </div>
             )}
@@ -709,14 +685,12 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
 
         {/* Full-Bleed Hero Photograph */}
         {heroSrc && (
-          <div className={isMobilePreview ? 'mt-8 w-full' : 'mt-12 sm:mt-16 w-full max-w-[1680px] mx-auto sm:px-6 lg:px-10'}>
+          <div className={isMobilePreview ? 'mt-8 w-full px-2' : 'mt-8 sm:mt-12 md:mt-16 w-full max-w-[1680px] mx-auto px-2 sm:px-6 lg:px-10'}>
             {onPhotoClick && coverPhoto ? (
               <button
                 type="button"
                 onClick={() => onPhotoClick(coverPhoto)}
-                className={`group block w-full overflow-hidden bg-[#EDE7DC] dark:bg-slate-900 cursor-zoom-in ${
-                  isMobilePreview ? 'aspect-[4/5]' : 'aspect-[4/5] sm:aspect-[16/10] lg:aspect-[16/9]'
-                }`}
+                className="group block w-full overflow-hidden bg-[#EDE7DC] dark:bg-slate-900 cursor-zoom-in aspect-[16/10] lg:aspect-[16/9]"
               >
                 <img
                   src={heroSrc}
@@ -726,11 +700,7 @@ export const ProjectEditorialView: React.FC<ProjectEditorialViewProps> = ({
                 />
               </button>
             ) : (
-              <div
-                className={`w-full overflow-hidden bg-[#EDE7DC] dark:bg-slate-900 ${
-                  isMobilePreview ? 'aspect-[4/5]' : 'aspect-[4/5] sm:aspect-[16/10] lg:aspect-[16/9]'
-                }`}
-              >
+              <div className="w-full overflow-hidden bg-[#EDE7DC] dark:bg-slate-900 aspect-[16/10] lg:aspect-[16/9]">
                 <img
                   src={heroSrc}
                   alt={project.title || 'Project hero photograph'}
